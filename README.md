@@ -1,14 +1,55 @@
-# Rutinas
+<p align="center">
+  <img src="assets/rutinas.png" alt="" width="96" height="96">
+</p>
 
-Graba lo que haces en tu PC (clics, lo que escribes, atajos, desplazamientos) y repítelo con un clic: **1 vez, 2, las veces que quieras o sin fin**.
+<h1 align="center">Rutinas</h1>
 
-Por ejemplo: abrir el navegador, buscar en YouTube, poner música y cerrar el navegador.
+<p align="center">
+  Graba lo que haces en tu PC y repítelo con un clic: <strong>1 vez, 2, las veces que quieras o sin fin</strong>.<br>
+  Para Windows 10/11, Ubuntu, Linux Mint y Debian. Sin saber programar.
+</p>
 
-Funciona en **Windows 10/11** y en **Linux basado en Debian** (Ubuntu, Linux Mint, Debian…). Las rutinas se adaptan a tus monitores, aunque cambie la resolución o el número de pantallas.
+<p align="center">
+  <a href="https://github.com/RomeroG05/Rutinas-Repetici-n/releases/latest"><strong>⬇ Descargar la última versión</strong></a>
+  ·
+  <a href="#cómo-se-usa">Cómo se usa</a>
+  ·
+  <a href="#iniciar-rutinas-en-cada-sistema">Iniciar en cada sistema</a>
+  ·
+  <a href="#tecnologías">Tecnologías</a>
+</p>
+
+![Pantalla principal de Rutinas: tarjetas de rutinas arriba y, debajo, la rutina «Música de la tarde» dibujada como un rollo perforado con carriles de ratón, teclado y sistema](docs/capturas/01-inicio.png)
 
 ---
 
-## Descargar e instalar
+## Qué es
+
+Rutinas aprende de ti: pulsas **Grabar**, haces la tarea una vez y la app la convierte en pasos que puede repetir sola. Por ejemplo:
+
+- Abrir el navegador, buscar en YouTube, poner música y cerrarlo.
+- Rellenar cada mañana el mismo formulario o abrir los mismos programas.
+- Repetir una acción en un juego manteniendo teclas y moviendo la cámara.
+
+Cada rutina se ve como un **rollo de pianola**: cada clic, texto o atajo es una perforación colocada en su momento. Se entiende de un vistazo qué hace y cuánto dura.
+
+## Qué tiene
+
+| | |
+|---|---|
+| **Grabar y repetir** | Clics, arrastres, desplazamientos, lo que escribes y los atajos de teclado. Repite 1 vez, 2, N veces o **sin fin**, a 0,5×–3× de velocidad y con pausa entre vueltas. |
+| **Modo juegos** | Guarda cuánto mantienes cada tecla y el movimiento de la cámara, al milisegundo. |
+| **Atajos globales** | **F8** empieza a grabar, **F9** termina y **F10** detiene. Funcionan desde cualquier programa y se pueden cambiar por otras teclas o combinaciones. |
+| **Avisos sonoros** | Un sonido al empezar y otro al terminar de grabar, para saberlo sin mirar. |
+| **Varios monitores** | Las rutinas se adaptan si cambia la resolución, el escalado o el número de pantallas. Puedes grabar o reproducir en una sola pantalla. |
+| **Editor** | Recorta el inicio o el final, cambia esperas, reordena, corrige textos y añade pasos a mano (abrir web, abrir programa, esperar…). |
+| **Historial** | Cada reproducción queda anotada: cuándo, cuánto duró, cuántas vueltas dio y cómo terminó. |
+| **Exportar e importar** | Pasa una rutina a otro PC en un archivo. |
+| **Privado** | Todo funciona en tu PC; no se envía nada a internet. |
+
+---
+
+## Instalar
 
 Descarga la última versión en **[Releases](https://github.com/RomeroG05/Rutinas-Repetici-n/releases/latest)**. Todo va incluido: **no necesitas instalar Python ni nada más**.
 
@@ -19,33 +60,57 @@ Descarga la última versión en **[Releases](https://github.com/RomeroG05/Rutina
 | **Ubuntu, Linux Mint, Debian** | `rutinas_X.Y.Z_amd64.deb` | Instalador (recomendado) |
 | Linux | `rutinas-X.Y.Z-linux-portable.tar.gz` | Sin instalar |
 
-### Windows
+**Requisitos:** Windows 10 u 11 de 64 bits, o Ubuntu 22.04+, Linux Mint 21+ o Debian 12+ de 64 bits con sesión **Xorg**. Unos 70 MB de espacio y cualquier navegador moderno.
+
+---
+
+## Iniciar Rutinas en cada sistema
+
+Rutinas funciona en segundo plano y se maneja desde una pestaña del navegador (`http://127.0.0.1:8765`), que se abre sola. Solo es accesible desde tu propio PC.
+
+### Windows 10 y 11
 
 1. Descarga **`Rutinas-Setup-X.Y.Z.exe`** y ábrelo.
 2. Si aparece **«Windows protegió su PC»**, pulsa **Más información → Ejecutar de todas formas**. Sale porque el instalador no tiene firma digital de pago, no porque haya un problema.
 3. Pulsa **Siguiente** hasta terminar. No pide contraseña de administrador: se instala solo para tu usuario.
-4. Abre **Rutinas** desde el menú Inicio o el icono del escritorio. Se abre en tu navegador.
+4. **Para iniciarla:** menú Inicio → **Rutinas**, o el icono del escritorio.
+
+*Versión portable:* descomprime el `.zip` donde quieras y abre **`Rutinas.exe`**.
 
 **Desinstalar:** Configuración → Aplicaciones → Rutinas → Desinstalar. Tus rutinas se conservan en `%LOCALAPPDATA%\Rutinas`; borra esa carpeta si no las quieres.
 
-### Ubuntu, Linux Mint y Debian
+### Ubuntu
 
-1. Descarga **`rutinas_X.Y.Z_amd64.deb`**.
-2. Haz doble clic en el archivo y pulsa **Instalar**, o, desde una terminal en la carpeta de descargas:
+1. Descarga **`rutinas_X.Y.Z_amd64.deb`**, haz doble clic y pulsa **Instalar**, o en una terminal:
    ```bash
    sudo apt install ./rutinas_*_amd64.deb
    ```
-3. Abre **Rutinas** desde el menú de aplicaciones.
+2. **Cambia a Xorg (solo la primera vez).** Ubuntu usa *Wayland* por defecto, y Wayland no deja a ninguna aplicación grabar ni repetir clics. Cierra sesión, pulsa tu usuario y, antes de escribir la contraseña, el **engranaje** de abajo a la derecha → **«Ubuntu on Xorg»** (en español puede aparecer como «Ubuntu sobre Xorg»). Ubuntu lo recuerda para las siguientes veces. Si entras en Wayland, Rutinas te lo avisará.
+3. **Para iniciarla:** botón **Mostrar aplicaciones** → **Rutinas**, o `rutinas` en una terminal.
 
-**Desinstalar:** `sudo apt remove rutinas`. Tus rutinas se conservan en `~/.local/share/rutinas`.
+### Linux Mint
 
-> **Importante en Ubuntu:** Ubuntu usa *Wayland* por defecto, y Wayland no deja a ninguna aplicación grabar ni repetir clics en el escritorio. Cierra sesión y, en la pantalla de inicio, pulsa el engranaje (abajo a la derecha) y elige **«Ubuntu on Xorg»**. Linux Mint ya usa Xorg y funciona directamente. Si entras en Wayland, Rutinas te lo avisará.
+1. Haz doble clic en **`rutinas_X.Y.Z_amd64.deb`** y pulsa **Instalar paquete** (o usa el mismo comando `apt` de Ubuntu).
+2. Linux Mint (Cinnamon, MATE y Xfce) ya usa Xorg: no tienes que cambiar nada.
+3. **Para iniciarla:** menú → **Accesorios** → **Rutinas**, o `rutinas` en una terminal.
+
+### Debian
+
+1. Instala el paquete desde una terminal:
+   ```bash
+   sudo apt install ./rutinas_*_amd64.deb
+   ```
+2. Debian con GNOME usa Wayland por defecto: en la pantalla de inicio, pulsa el engranaje y elige **«GNOME on Xorg»** («GNOME sobre Xorg»). Con Xfce, KDE en X11, MATE o Cinnamon no hace falta.
+3. **Para iniciarla:** menú de aplicaciones → **Rutinas**, o `rutinas` en una terminal.
+
+*Linux portable (cualquier distribución):* `tar xzf rutinas-X.Y.Z-linux-portable.tar.gz` y después `./Rutinas/rutinas`.
+
+**Desinstalar en Linux:** `sudo apt remove rutinas`. Tus rutinas se conservan en `~/.local/share/rutinas`.
 
 ### Abrir y cerrar
 
-- Rutinas funciona en segundo plano y se maneja desde el navegador (`http://127.0.0.1:8765`). Solo es accesible desde tu propio PC.
-- Si cierras la pestaña, Rutinas sigue abierta: al abrirla de nuevo desde el menú vuelve a aparecer la pestaña.
-- Para cerrarla del todo, pulsa el botón **⏻ (Cerrar Rutinas)** arriba a la derecha.
+- Si cierras la pestaña, Rutinas sigue funcionando (los atajos F8, F9 y F10 también). Ábrela de nuevo desde el menú y vuelve a aparecer.
+- Para cerrarla del todo, pulsa **⏻ (Cerrar Rutinas)** arriba a la derecha.
 
 ### Alternativa: ejecutar desde el código
 
@@ -58,15 +123,87 @@ Así se guarda todo en la carpeta `data/` del proyecto.
 
 ---
 
-## Uso
+## Cómo se usa
 
-1. Pulsa **Grabar nueva rutina**, ponle un nombre y, si tienes varias pantallas, elige **en cuál grabar** (todas o solo una). Pulsa **Empezar a grabar**.
-   También puedes pulsar **F8** desde cualquier programa para empezar sin abrir Rutinas.
-2. Tienes 3 segundos para ir a la ventana donde empieza tu rutina. **Oirás un aviso** cuando empiece la grabación.
-3. Haz lo que quieras repetir con normalidad.
-4. Pulsa **F9** (desde cualquier programa) para terminar. Oirás otro aviso y la rutina se guarda sola.
-5. En la rutina, elige las **repeticiones** (1 vez, 2 veces, otra cantidad o sin fin), la velocidad y la pantalla, y pulsa **Reproducir**.
-6. Pulsa **F10** en cualquier momento para detener la reproducción.
+### 1. Grabar
+
+Pulsa **Grabar nueva rutina** (o **F8** desde cualquier programa). Ponle un nombre, elige qué vas a grabar y, si tienes varias pantallas, en cuál.
+
+![Ventana «Grabar una rutina nueva» con el nombre, la elección entre «Programas y webs» y «Juegos (tiempo exacto)», la pantalla donde grabar y los tres pasos que explican cómo grabar](docs/capturas/03-grabar.png)
+
+Tienes 3 segundos para ir a la ventana donde empieza tu rutina. **Oirás un aviso** y empezará la grabación. Haz la tarea con normalidad; puedes minimizar Rutinas. Mientras tanto ves el tiempo y las acciones captadas:
+
+![Ventana «Grabando» con el contador de tiempo, las acciones captadas y los botones Descartar y Terminar y guardar](docs/capturas/04-grabando.png)
+
+Pulsa **F9** para terminar. Oirás otro aviso y la rutina se guardará sola.
+
+### 2. Revisar y reproducir
+
+Cada rutina tiene su **rollo**, con tres carriles: ratón, teclado y sistema (esperas y abrir webs o programas). Debajo está la lista de pasos y, a la derecha, cómo se reproduce:
+
+![Rutina «Música de la tarde»: rollo con los pasos en su momento, lista de pasos (abrir página web, esperar, clic, escribir texto…) y panel «Cómo se reproduce»](docs/capturas/02-rutina.png)
+
+Elige las **repeticiones** (1 vez, 2 veces, otra cantidad o **sin fin**), la pausa entre vueltas y la velocidad, y pulsa **Reproducir**. Una barra arriba indica la vuelta y el paso, y una línea roja recorre el rollo. **F10** la detiene al instante, también en las repeticiones sin fin.
+
+![Reproduciendo «Descanso cada media hora»: barra superior con la vuelta 1 de 3 y el botón Detener, y la línea roja avanzando por el rollo](docs/capturas/12-reproduciendo.png)
+
+### 3. Editar
+
+En la lista de pasos puedes:
+
+- Cambiar la espera antes de cada paso, reordenar pasos o borrarlos.
+- Corregir el texto que se escribe.
+- Añadir pasos a mano con **Añadir paso**: **Esperar**, **Abrir página web**, **Abrir programa**, **Escribir texto**, **Pulsar tecla**, **Atajo de teclado**.
+- **Mostrar movimientos** enseña también los movimientos del ratón entre clic y clic.
+
+Los cambios se aplican al pulsar **Guardar cambios**; **Descartar** los deshace.
+
+Truco: para rutinas a prueba de todo, usa «Abrir página web» y «Abrir programa» en vez de buscar iconos con el ratón, y maximiza las ventanas antes de hacer clic dentro de ellas.
+
+Para cambiar el nombre, pulsa sobre el título de la rutina y escribe. En el menú **⋯** puedes duplicarla, **exportarla** a un archivo o eliminarla. Con **Importar** (en *Mis rutinas*) la cargas en otro PC.
+
+### Recortar el inicio o el final
+
+Pulsa **Recortar** (tijeras). Mueve **Empieza en** y **Termina en**: en el rollo se sombrea lo que se va a quitar, y en la lista aparece tachado. Pulsa **Recortar** y después **Guardar cambios**.
+
+![Panel «Recortar la rutina» con los deslizadores Empieza en y Termina en; el rollo sombrea el principio y el final que se quitarán](docs/capturas/05-recortar.png)
+
+Sirve, por ejemplo, para quitar el clic con el que cambiaste de ventana al empezar o los últimos segundos antes de pulsar F9.
+
+### Grabar juegos (tiempo exacto)
+
+Al grabar, en «Qué vas a grabar», elige **Juegos (tiempo exacto)**. En este modo:
+
+- Se guarda **cuánto tiempo mantienes cada tecla y cada botón** del ratón. Mantener W 4 segundos se repite como 4 segundos de W, aunque a la vez pulses Espacio o A.
+- Se guarda el **movimiento de la cámara**, es decir, lo que mueves el ratón aunque el juego esconda o bloquee el cursor. En Windows se lee directamente del ratón (Raw Input) y se reproduce con la misma velocidad.
+- Todo se repite **en el mismo instante en que ocurrió**, con precisión de milisegundos.
+
+En el rollo, cada tecla mantenida es una barra tan larga como el tiempo que estuvo pulsada, y lo que ocurre a la vez va en pistas paralelas. Aquí, W se mantiene 4 s mientras se salta, se gira a la izquierda (A), se dispara y la cámara gira:
+
+![Rutina de juego: en el carril de teclado una barra larga de W mantenida y debajo Espacio y A; en el de ratón, los tramos de cámara y el botón izquierdo mantenido. La lista muestra «Mantener W · Mantenida 4,00 s», «Soltar Espacio»…](docs/capturas/06-juegos.png)
+
+Para que salga igual:
+
+- Empieza la grabación y la reproducción **desde el mismo sitio y con la cámara mirando al mismo lado**.
+- No cambies la sensibilidad del ratón en el juego entre grabar y reproducir.
+- Si el juego se ejecuta como administrador, Rutinas también tiene que hacerlo; si no, Windows no deja grabar ni enviar teclas a ese juego.
+- Algunos juegos online con sistemas antitrampas bloquean o castigan las pulsaciones simuladas. Usar macros puede ir contra sus normas: revísalas antes.
+- En Linux, la cámara se calcula a partir del cursor, que es menos preciso en juegos que lo bloquean.
+
+### Grabar y repetir en una sola pantalla
+
+- **Al grabar**, en «Grabar en» elige **Pantalla 1**, **Pantalla 2**…: solo se graban los clics, movimientos y desplazamientos de esa pantalla. Lo que escribas después de hacer clic en otra pantalla tampoco se graba. Esa rutina se reproduce después solo en esa pantalla.
+- **Al reproducir**, en «Pantalla» elige:
+  - **Todas**: cada paso en la pantalla donde se grabó.
+  - **Solo la pantalla N** y después:
+    - **Omitir lo que pasó en otras pantallas**: se salta los pasos de las demás pantallas.
+    - **Traer todo a esta pantalla**: hace todos los pasos en esa pantalla, aunque se grabaran en otra.
+
+![Panel «Cómo se reproduce» con «Solo la pantalla 2» elegido y las opciones Omitir lo que pasó en otras pantallas y Traer todo a esta pantalla](docs/capturas/07-opciones.png)
+
+La sección **Pantallas** muestra tus monitores tal como los ve Rutinas, con su resolución y escalado:
+
+![Sección Pantallas: dibujo de los dos monitores conectados con su resolución, escala y posición, y explicación de cómo se adaptan las rutinas](docs/capturas/08-pantallas.png)
 
 ### Atajos de teclado
 
@@ -78,58 +215,28 @@ Funcionan desde cualquier programa, aunque Rutinas esté minimizada:
 | Terminar la grabación | **F9** |
 | Detener la reproducción | **F10** |
 
-En **Ajustes → Teclas de control** pulsa **Cambiar** y luego la tecla o combinación que quieras, por ejemplo `F7` o `Ctrl + Mayús + R`.
+En **Ajustes → Teclas de control** pulsa **Cambiar** y después la tecla o combinación que quieras, por ejemplo `F7` o `Ctrl + Mayús + R`.
+
+![Ajustes: teclas de control F8, F9 y F10 con el botón Cambiar, cuenta atrás de 3 segundos, sonido al grabar y datos de este equipo](docs/capturas/09-ajustes.png)
 
 - Una tecla sola solo puede ser F1–F24, Pausa, Bloq Despl o Insert. Las letras y los números deben ir con Ctrl, Alt o Windows, para no confundirse con lo que escribes.
-- La de empezar y la de terminar pueden ser la misma: así una misma tecla empieza y termina la grabación.
+- La de empezar y la de terminar pueden ser la misma: así una tecla empieza y termina la grabación.
 - El atajo de empezar se puede quitar con **Quitar**.
-- Al grabar con el atajo, la rutina se llama «Rutina N» y usa la pantalla elegida la última vez. Puedes renombrarla después.
+- Al grabar con el atajo, la rutina se llama «Rutina N» y usa la pantalla y el modo elegidos la última vez. Puedes renombrarla después.
 
 La cuenta atrás y los avisos sonoros también se cambian en **Ajustes**.
 
-### Grabar juegos (tiempo exacto)
+### Historial
 
-En la ventana de grabar, en «Qué vas a grabar», elige **Juegos (tiempo exacto)**. En este modo:
+**Historial** guarda las últimas 100 reproducciones: cuándo empezaron, cuánto duraron, cuántas vueltas dieron y si terminaron bien, se detuvieron o fallaron.
 
-- Se guarda **cuánto tiempo mantienes cada tecla y cada botón** del ratón. Mantener W 4 segundos se repite como 4 segundos de W, aunque a la vez pulses Espacio o A.
-- Se guarda el **movimiento de la cámara**, es decir, lo que mueves el ratón aunque el juego esconda o bloquee el cursor. En Windows se lee directamente del ratón (Raw Input) y se reproduce igual, con su misma velocidad.
-- Todo se repite **en el mismo instante en que ocurrió**, con precisión de milisegundos.
+![Historial con las últimas reproducciones: rutina, inicio, duración, vueltas y estado](docs/capturas/10-historial.png)
 
-En el rollo, cada tecla mantenida es una barra tan larga como el tiempo que estuvo pulsada. Lo que ocurre a la vez se dibuja en pistas paralelas. En la lista verás pasos como «Mantener W · mantenida 4,00 s» y «Soltar W».
+### En pantallas pequeñas
 
-Para que salga igual:
+La interfaz se adapta a ventanas estrechas, por ejemplo si dejas Rutinas en media pantalla mientras trabajas.
 
-- Empieza la grabación y la reproducción **desde el mismo sitio y con la cámara mirando al mismo lado**.
-- No cambies la sensibilidad del ratón en el juego entre grabar y reproducir.
-- Si el juego se ejecuta como administrador, Rutinas también tiene que hacerlo; si no, Windows no deja grabar ni enviar teclas a ese juego.
-- Algunos juegos online con sistemas antitrampas bloquean o castigan las pulsaciones simuladas. Usar macros puede ir contra sus normas: revísalas antes.
-
-### Recortar el inicio o el final
-
-Pulsa **Recortar** (tijeras) en la rutina. Mueve **Empieza en** y **Termina en**: en el rollo se ve sombreado lo que se va a quitar, y en la lista aparece tachado. Pulsa **Recortar** y después **Guardar cambios**. Si te equivocas, **Descartar** lo deshace antes de guardar.
-
-Sirve, por ejemplo, para quitar el clic con el que cambiaste de ventana al empezar o los últimos segundos antes de pulsar F9.
-
-### Grabar y repetir en una sola pantalla
-
-- **Al grabar**, en «Grabar en» elige **Pantalla 1**, **Pantalla 2**…: solo se graban los clics, movimientos y desplazamientos de esa pantalla. Lo que escribas después de hacer clic en otra pantalla tampoco se graba, porque iría a una ventana de esa otra pantalla. Esa rutina se reproduce después solo en esa pantalla.
-- **Al reproducir**, en «Pantalla» elige:
-  - **Todas**: cada paso en la pantalla donde se grabó.
-  - **Solo la pantalla N** y después:
-    - **Omitir lo que pasó en otras pantallas**: se salta los pasos de las demás pantallas.
-    - **Traer todo a esta pantalla**: hace todos los pasos en esa pantalla, aunque se grabaran en otra.
-
-### Editar una rutina
-
-Cada rutina se ve como un **rollo perforado**: cada paso es una perforación colocada en su momento. Debajo está la lista de pasos, donde puedes:
-
-- Cambiar la espera antes de cada paso, reordenar pasos o borrarlos.
-- Corregir el texto que se escribe.
-- Añadir pasos a mano: **Esperar**, **Abrir página web**, **Abrir programa**, **Escribir texto**, **Pulsar tecla**, **Atajo de teclado**.
-
-Truco: para rutinas a prueba de todo, usa «Abrir página web» y «Abrir programa» en vez de buscar iconos con el ratón, y maximiza las ventanas antes de hacer clic dentro de ellas.
-
-También puedes **exportar** una rutina a un archivo e **importarla** en otro PC.
+<img src="docs/capturas/11-movil.png" alt="Rutinas en una ventana estrecha: la rutina, su rollo y sus pasos en una sola columna" width="300">
 
 ---
 
@@ -145,6 +252,25 @@ Cada clic se guarda con el monitor donde ocurrió y su posición dentro de él.
 En Windows la app trabaja en píxeles físicos (es consciente del escalado por monitor), así que funciona con pantallas mixtas, por ejemplo una al 125 % y otra al 100 %.
 
 ---
+
+## Tecnologías
+
+| Parte | Tecnología | Para qué |
+|---|---|---|
+| Interfaz | **React 19**, **TypeScript**, **Vite 7**, iconos **lucide-react**, tipografía Libre Franklin | La aplicación que ves en el navegador |
+| Servidor y API | **Python 3.10+**, **Django 5.2 / 6** (API JSON propia, sin frameworks extra), **SQLite** | Guarda rutinas, ajustes e historial |
+| Servidor web | **waitress** + **whitenoise** | Sirve la interfaz y la API solo en `127.0.0.1` |
+| Motor | **pynput** (captura y reproducción global de ratón y teclado), **screeninfo** (monitores) | Grabar y repetir en Windows y X11 |
+| Modo juegos | **Raw Input** y **SendInput** de Win32 (vía `ctypes`), **XTest** en Linux, temporizador de 1 ms | Teclas mantenidas y cámara con tiempo exacto |
+| Empaquetado | **PyInstaller**, **Inno Setup** (`.exe`), `dpkg-deb` (`.deb`) | Instaladores sin dependencias |
+| Automatización | **GitHub Actions** | Prueba, compila y publica los instaladores en Releases |
+| Pruebas | **pytest** (con `xvfb` en Linux) | Compilador de pasos, reproductor, atajos, monitores |
+
+### Cómo funciona por dentro
+
+1. **Grabar:** el motor escucha el ratón y el teclado de todo el sistema y guarda cada acción con su instante y el monitor donde ocurrió.
+2. **Compilar:** esos eventos se convierten en pasos legibles: los clics y movimientos se agrupan, las letras seguidas se vuelven «Escribir texto» y las combinaciones, «Atajo de teclado». En modo juegos se conservan las pulsaciones y sueltas tal cual, con la cámara en tramos de 8 ms.
+3. **Reproducir:** el reproductor recorre los pasos con un horario fijo, ajusta cada posición a los monitores actuales y se puede detener en cualquier momento con F10.
 
 ## Para desarrolladores
 
