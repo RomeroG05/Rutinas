@@ -1,0 +1,308 @@
+"""Reproducción de rutinas."""
+from __future__ import annotations
+
+import logging
+import os
+import shlex
+import subprocess
+import threading
+import time
+import webbrowser
+from typing import Callable
+
+from .keys import dict_to_key, same_key, key_to_dict
+from .platform_utils import IS_WINDOWS
+from .screens import PointMapper, get_monitors
+
+log = logging.getLogger("engine")
+
+MAX_DELAY = 600.0  # s, tope de seguridad para una espera grabada
+
+
+class Aborted(Exception):
+    pass
+
+
+DEFAULT_OPTIONS = {
+    "repeat": 1,           # 0 = sin fin
+    "speed": 1.0,
+    "monitor": "auto",
+    "coords": "auto",
+    "moves": True,
+    "pause_between": 1.0,  # s entre repeticiones
+}
+
+
+def normalize_options(raw: dict | None) -> dict:
+    o = dict(DEFAULT_OPTIONS)
+    if raw:
+        o.update({k: v for k, v in raw.items() if k in DEFAULT_OPTIONS})
+    try:
+        o["repeat"] = max(0, min(int(o["repeat"]), 100000))
+    except (TypeError, ValueError):
+        o["repeat"] = 1
+    try:
+        o["speed"] = min(max(float(o["speed"]), 0.1), 10.0)
+    except (TypeError, ValueError):
+        o["speed"] = 1.0
+    try:
+        o["pause_between"] = min(max(float(o["pause_between"]), 0.0), 3600.0)
+    except (TypeError, ValueError):
+        o["pause_between"] = 1.0
+    o["moves"] = bool(o["moves"])
+    if o["coords"] not in ("auto", "smart", "proportional", "absolute"):
+        o["coords"] = "auto"
+    if o["monitor"] not in ("auto", None, ""):
+        try:
+            o["monitor"] = int(o["monitor"])
+        except (TypeError, ValueError):
+            o["monitor"] = "auto"
+    return o
+
+
+class Player:
+    def __init__(self, steps: list[dict], screens: list[dict], options: dict, abort_key: dict,
+                 on_progress: Callable[[dict], None]):
+        self.steps = steps
+        self.screens = screens
+        self.opt = normalize_options(options)
+        self.abort_key = abort_key
+        self.on_progress = on_progress
+        self._abort = threading.Event()
+        self._listener = None
+        self._pressed_keys: list = []
+        self._pressed_buttons: list = []
+        self.iterations_done = 0
+
+    # -- control ----------------------------------------------------------
+    def abort(self):
+        self._abort.set()
+
+    @property
+    def aborted(self) -> bool:
+        return self._abort.is_set()
+
+    def _wait(self, seconds: float):
+        if seconds <= 0:
+            if self._abort.is_set():
+                raise Aborted()
+            return
+        if self._abort.wait(min(seconds, MAX_DELAY)):
+            raise Aborted()
+
+    def _scaled(self, seconds) -> float:
+        return float(seconds or 0) / self.opt["speed"]
+
+    def _start_abort_listener(self):
+        from pynput import keyboard
+
+        def on_press(key, *args):
+            if args and args[-1] is True:  # tecla inyectada por nosotros
+                return
+            kd = key_to_dict(key)
+            if kd and same_key(kd, self.abort_key):
+                self._abort.set()
+
+        self._listener = keyboard.Listener(on_press=on_press)
+        self._listener.start()
+
+    def _release_all(self):
+        for k in reversed(self._pressed_keys):
+            try:
+                self.kb.release(k)
+            except Exception:
+                pass
+        self._pressed_keys.clear()
+        for b in self._pressed_buttons:
+            try:
+                self.mouse.release(b)
+            except Exception:
+                pass
+        self._pressed_buttons.clear()
+
+    # -- ejecución --------------------------------------------------------
+    def run(self) -> tuple[str, str | None]:
+        """Devuelve (estado, error): completed | stopped | error."""
+        from pynput import keyboard, mouse
+
+        self.kb = keyboard.Controller()
+        self.mouse = mouse.Controller()
+        self.Button = mouse.Button
+        self.mapper = PointMapper(self.screens, get_monitors(), self.opt["coords"], self.opt["monitor"])
+        try:
+            self._start_abort_listener()
+        except Exception as exc:  # pragma: no cover
+            log.warning("No se pudo activar la tecla de parada: %s", exc)
+
+        repeat = self.opt["repeat"]
+        total = len(self.steps)
+        try:
+            iteration = 0
+            while repeat == 0 or iteration < repeat:
+                iteration += 1
+                if iteration > 1:
+                    self.on_progress({"iteration": iteration, "step_index": -1, "phase": "pause"})
+                    self._wait(self.opt["pause_between"])
+                for i, step in enumerate(self.steps):
+                    self.on_progress({"iteration": iteration, "step_index": i, "step_total": total,
+                                      "step_id": step.get("id"), "phase": "step"})
+                    self._wait(self._scaled(step.get("delay", 0)))
+                    self._exec(step)
+                self.iterations_done = iteration
+            return "completed", None
+        except Aborted:
+            return "stopped", None
+        except Exception as exc:
+            log.exception("Error al reproducir")
+            return "error", str(exc)
+        finally:
+            self._release_all()
+            if self._listener is not None:
+                try:
+                    self._listener.stop()
+                except Exception:
+                    pass
+
+    def _button(self, name):
+        return getattr(self.Button, name or "left", self.Button.left)
+
+    def _goto(self, pos):
+        self.mouse.position = self.mapper.map(pos)
+
+    def _exec(self, s: dict):
+        t = s.get("type")
+        fn = getattr(self, f"_do_{t}", None)
+        if fn is None:
+            log.warning("Paso desconocido: %s", t)
+            return
+        fn(s)
+
+    def _do_move(self, s):
+        path = s.get("path") or []
+        if not self.opt["moves"]:
+            self._wait(self._scaled(sum(float(p.get("dt", 0)) for p in path)))
+            if path:
+                self._goto(path[-1]["p"])
+            return
+        for p in path:
+            self._wait(self._scaled(p.get("dt", 0)))
+            self._goto(p["p"])
+
+    def _do_click(self, s):
+        self._goto(s["pos"])
+        self._wait(0.02)
+        btn = self._button(s.get("button"))
+        count = max(1, int(s.get("count", 1)))
+        if count > 1:
+            self.mouse.click(btn, count)
+            return
+        self.mouse.press(btn)
+        self._pressed_buttons.append(btn)
+        try:
+            self._wait(min(max(self._scaled(s.get("hold", 0.05)), 0.02), 10.0))
+        finally:
+            self.mouse.release(btn)
+            self._pressed_buttons.remove(btn)
+
+    def _do_drag(self, s):
+        path = s.get("path") or []
+        if not path:
+            return
+        btn = self._button(s.get("button"))
+        self._goto(path[0]["p"])
+        self._wait(0.03)
+        self.mouse.press(btn)
+        self._pressed_buttons.append(btn)
+        try:
+            for p in path[1:]:
+                self._wait(max(self._scaled(p.get("dt", 0)), 0.005))
+                self._goto(p["p"])
+            self._wait(0.03)
+        finally:
+            self.mouse.release(btn)
+            self._pressed_buttons.remove(btn)
+
+    def _do_scroll(self, s):
+        self._goto(s["pos"])
+        dx, dy = int(s.get("dx", 0)), int(s.get("dy", 0))
+        for _ in range(max(abs(dx), abs(dy))):
+            self.mouse.scroll((dx > 0) - (dx < 0) if dx else 0, (dy > 0) - (dy < 0) if dy else 0)
+            self._wait(0.02)
+            dx -= (dx > 0) - (dx < 0)
+            dy -= (dy > 0) - (dy < 0)
+
+    def _tap(self, key_obj):
+        self.kb.press(key_obj)
+        self._pressed_keys.append(key_obj)
+        self.kb.release(key_obj)
+        self._pressed_keys.remove(key_obj)
+
+    def _press_combo(self, keys: list):
+        objs = [k for k in (dict_to_key(kd) for kd in keys) if k is not None]
+        for k in objs:
+            self.kb.press(k)
+            self._pressed_keys.append(k)
+            time.sleep(0.01)
+        for k in reversed(objs):
+            self.kb.release(k)
+            self._pressed_keys.remove(k)
+
+    def _do_text(self, s):
+        chars = s.get("chars")
+        if chars:
+            for c in chars:
+                self._wait(min(self._scaled(c.get("dt", 0)), 1.5))
+                mods = [{"name": "shift"} if m == "shift" else {"name": "alt_gr"} for m in c.get("mods", [])]
+                self._press_combo(mods + [c["k"]])
+            return
+        text = s.get("text", "")
+        for ch in text:
+            self._wait(0.025 / max(self.opt["speed"], 0.1))
+            if ch == "\n":
+                self._tap(dict_to_key({"name": "enter"}))
+            else:
+                self.kb.type(ch)
+
+    def _do_key(self, s):
+        for n in range(max(1, int(s.get("times", 1)))):
+            if n:
+                self._wait(0.05)
+            self._press_combo([s["key"]])
+
+    def _do_hotkey(self, s):
+        for n in range(max(1, int(s.get("times", 1)))):
+            if n:
+                self._wait(0.08)
+            self._press_combo(s.get("keys") or [])
+
+    def _do_wait(self, s):
+        self._wait(float(s.get("seconds", 0)))
+
+    def _do_open_url(self, s):
+        url = (s.get("url") or "").strip()
+        if not url:
+            return
+        if "://" not in url:
+            url = "https://" + url
+        webbrowser.open(url, new=2)
+
+    def _do_launch(self, s):
+        cmd = (s.get("command") or "").strip()
+        if not cmd:
+            return
+        if IS_WINDOWS:
+            if os.path.exists(cmd.strip('"')):
+                os.startfile(cmd.strip('"'))  # type: ignore[attr-defined]
+            else:
+                # «start» busca también en las rutas registradas de apps (chrome, notepad...)
+                subprocess.Popen(f'start "" {cmd}', shell=True)
+        else:
+            if os.path.exists(os.path.expanduser(cmd)) and not os.access(os.path.expanduser(cmd), os.X_OK):
+                subprocess.Popen(["xdg-open", os.path.expanduser(cmd)], start_new_session=True)
+            else:
+                try:
+                    subprocess.Popen(shlex.split(cmd), start_new_session=True,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except FileNotFoundError:
+                    subprocess.Popen(cmd, shell=True, start_new_session=True,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

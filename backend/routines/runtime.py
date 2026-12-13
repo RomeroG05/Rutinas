@@ -1,0 +1,285 @@
+"""Estado global del motor: una sola grabación o reproducción a la vez."""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+
+from django.db import close_old_connections, connection
+from django.utils import timezone
+
+from engine.compiler import compile_events, routine_duration, step_duration
+from engine.platform_utils import platform_key, system_info
+from engine.player import Player, normalize_options
+from engine.recorder import Recorder
+from engine.screens import get_monitors
+
+log = logging.getLogger("engine")
+
+
+class EngineBusy(Exception):
+    pass
+
+
+class EngineUnavailable(Exception):
+    pass
+
+
+def _db_thread(fn):
+    """Ejecuta fn con una conexión de BD propia del hilo y la cierra después."""
+    def wrapper(*args, **kwargs):
+        close_old_connections()
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            connection.close()
+    return wrapper
+
+
+class Runtime:
+    def __init__(self):
+        self._lock = threading.RLock()
+        self.state = "idle"          # idle | countdown | recording | playing
+        self.mode: str | None = None  # record | play
+        self.countdown_until = 0.0
+        self._cancel = threading.Event()
+        self.recorder: Recorder | None = None
+        self.player: Player | None = None
+        self.record_name = ""
+        self.record_screens: list[dict] = []
+        self.routine_id: int | None = None
+        self.routine_name = ""
+        self.run_id: int | None = None
+        self.progress: dict = {}
+        self.play_options: dict = {}
+        self.play_started = 0.0
+        self.iteration_length = 0.0
+        self.result_seq = 0
+        self.last_result: dict | None = None
+
+    # -- utilidades -------------------------------------------------------
+    def _ensure_ready(self):
+        info = system_info()
+        if not info["engine_ready"]:
+            first = next((w for w in info["warnings"] if w["level"] == "error"), None)
+            raise EngineUnavailable(first["text"] if first else "El motor no está disponible.")
+
+    def _finish(self, result: dict):
+        with self._lock:
+            self.state = "idle"
+            self.mode = None
+            self.recorder = None
+            self.player = None
+            self.progress = {}
+            self.result_seq += 1
+            result["seq"] = self.result_seq
+            result["at"] = time.time()
+            self.last_result = result
+
+    @staticmethod
+    def _key(name: str) -> dict:
+        return {"name": name}
+
+    def status(self) -> dict:
+        with self._lock:
+            data = {
+                "state": self.state,
+                "mode": self.mode,
+                "countdown": max(0.0, round(self.countdown_until - time.time(), 2)) if self.state == "countdown" else 0,
+                "last_result": self.last_result,
+            }
+            if self.mode == "record":
+                data["record"] = {
+                    "name": self.record_name,
+                    "events": self.recorder.count if self.recorder else 0,
+                    "elapsed": round(self.recorder.elapsed(), 1) if self.recorder else 0,
+                }
+            elif self.mode == "play":
+                data["play"] = {
+                    "routine_id": self.routine_id,
+                    "routine_name": self.routine_name,
+                    "options": self.play_options,
+                    "elapsed": round(time.time() - self.play_started, 1) if self.play_started else 0,
+                    "iteration_length": self.iteration_length,
+                    **self.progress,
+                }
+            return data
+
+    def _countdown(self, seconds: int) -> bool:
+        """Espera la cuenta atrás; False si se canceló."""
+        self.countdown_until = time.time() + seconds
+        return not self._cancel.wait(seconds)
+
+    # -- grabación --------------------------------------------------------
+    def start_recording(self, name: str, countdown: int | None = None):
+        from .models import AppSettings
+
+        self._ensure_ready()
+        settings = AppSettings.load()
+        seconds = settings.countdown if countdown is None else max(0, min(int(countdown), 30))
+        with self._lock:
+            if self.state != "idle":
+                raise EngineBusy("Ya hay una grabación o reproducción en marcha.")
+            self.state = "countdown"
+            self.mode = "record"
+            self.record_name = (name or "").strip()[:120] or "Rutina sin nombre"
+            self._cancel.clear()
+            self.countdown_until = time.time() + seconds
+        stop_key = self._key(settings.stop_record_key)
+        threading.Thread(target=self._record_thread, args=(seconds, stop_key), daemon=True).start()
+
+    def _record_thread(self, seconds: int, stop_key: dict):
+        if not self._countdown(seconds):
+            self._finish({"kind": "record", "status": "cancelled", "message": "Grabación cancelada."})
+            return
+        try:
+            screens = get_monitors()
+            rec = Recorder(stop_key, on_stop_hotkey=lambda: self.stop_recording(via="hotkey"))
+            with self._lock:
+                if self._cancel.is_set():
+                    raise RuntimeError("cancelled")
+                self.record_screens = screens
+                self.recorder = rec
+                self.state = "recording"
+            rec.start()
+        except Exception as exc:
+            if str(exc) == "cancelled":
+                self._finish({"kind": "record", "status": "cancelled", "message": "Grabación cancelada."})
+            else:
+                log.exception("No se pudo iniciar la grabación")
+                self._finish({"kind": "record", "status": "error", "message": f"No se pudo grabar: {exc}"})
+
+    def stop_recording(self, via: str = "ui"):
+        with self._lock:
+            if self.mode != "record":
+                return
+            if self.state == "countdown":
+                self._cancel.set()
+                return
+            rec = self.recorder
+            self.recorder = None
+            if rec is None:
+                return
+            self.state = "saving"
+        events = rec.stop(trim_ui_click=(via == "ui"))
+        _db_thread(self._save_recording)(events)
+
+    def cancel_recording(self):
+        with self._lock:
+            if self.mode != "record":
+                return
+            self._cancel.set()
+            rec = self.recorder
+            self.recorder = None
+        if rec is not None:
+            rec.stop()
+            self._finish({"kind": "record", "status": "cancelled", "message": "Grabación descartada."})
+
+    def _save_recording(self, events: list[dict]):
+        from .models import Routine
+
+        try:
+            steps = compile_events(events, self.record_screens)
+            if not steps:
+                self._finish({"kind": "record", "status": "empty",
+                              "message": "No se grabó ninguna acción. Prueba otra vez y haz algo antes de pulsar la tecla de parada."})
+                return
+            routine = Routine.objects.create(
+                name=self.record_name, steps=steps, screens=self.record_screens, platform=platform_key(),
+            )
+            self._finish({"kind": "record", "status": "saved", "routine_id": routine.id,
+                          "message": f"«{routine.name}» guardada con {len(steps)} pasos."})
+        except Exception as exc:
+            log.exception("Error al guardar la grabación")
+            self._finish({"kind": "record", "status": "error", "message": f"No se pudo guardar: {exc}"})
+
+    # -- reproducción -----------------------------------------------------
+    def play(self, routine_id: int, options: dict | None = None, countdown: int | None = None):
+        from .models import AppSettings, Routine, RunLog
+
+        self._ensure_ready()
+        routine = Routine.objects.get(pk=routine_id)
+        if not routine.steps:
+            raise ValueError("Esta rutina no tiene pasos.")
+        settings = AppSettings.load()
+        opts = normalize_options({**(routine.options or {}), **(options or {})})
+        seconds = settings.countdown if countdown is None else max(0, min(int(countdown), 30))
+        with self._lock:
+            if self.state != "idle":
+                raise EngineBusy("Ya hay una grabación o reproducción en marcha.")
+            self.state = "countdown"
+            self.mode = "play"
+            self._cancel.clear()
+            self.countdown_until = time.time() + seconds
+            self.routine_id = routine.id
+            self.routine_name = routine.name
+            self.play_options = opts
+            self.play_started = 0.0
+            self.iteration_length = routine_duration(routine.steps, opts["speed"])
+            self.progress = {"iteration": 1, "step_index": -1, "step_total": len(routine.steps)}
+        run = RunLog.objects.create(routine=routine, options=opts)
+        self.run_id = run.id
+        threading.Thread(
+            target=_db_thread(self._play_thread),
+            args=(routine.id, list(routine.steps), list(routine.screens), opts, seconds,
+                  self._key(settings.abort_play_key)),
+            daemon=True,
+        ).start()
+
+    def _on_progress(self, data: dict):
+        with self._lock:
+            self.progress.update(data)
+            if data.get("phase") == "step" and self.player is not None:
+                idx = data.get("step_index", 0)
+                steps = self.player.steps
+                speed = self.play_options.get("speed", 1.0)
+                self.progress["step_offset"] = round(sum(step_duration(s, speed) for s in steps[:idx]), 2)
+                self.progress["step_started"] = time.time()
+
+    def _play_thread(self, routine_id, steps, screens, opts, seconds, abort_key):
+        from .models import Routine, RunLog
+
+        status, error, iterations = "stopped", None, 0
+        try:
+            if self._countdown(seconds):
+                player = Player(steps, screens, opts, abort_key, self._on_progress)
+                with self._lock:
+                    if self._cancel.is_set():
+                        player = None
+                    else:
+                        self.player = player
+                        self.state = "playing"
+                        self.play_started = time.time()
+                if player is not None:
+                    status, error = player.run()
+                    iterations = player.iterations_done
+        except Exception as exc:
+            log.exception("Error en la reproducción")
+            status, error = "error", str(exc)
+        finally:
+            now = timezone.now()
+            RunLog.objects.filter(pk=self.run_id).update(
+                status=status, error=error or "", iterations=iterations, finished_at=now)
+            if iterations:
+                routine = Routine.objects.filter(pk=routine_id).first()
+                if routine:
+                    Routine.objects.filter(pk=routine_id).update(
+                        play_count=routine.play_count + 1, last_played_at=now)
+            messages = {
+                "completed": "Rutina completada.",
+                "stopped": "Reproducción detenida.",
+                "error": f"La reproducción falló: {error}",
+            }
+            self._finish({"kind": "play", "status": status, "routine_id": routine_id,
+                          "iterations": iterations, "message": messages.get(status, status)})
+
+    def stop_playback(self):
+        with self._lock:
+            if self.mode != "play":
+                return
+            self._cancel.set()
+            if self.player is not None:
+                self.player.abort()
+
+
+runtime = Runtime()

@@ -1,0 +1,53 @@
+import type { AppSettings, EngineStatus, PlayOptions, Routine, RoutineSummary, Run, Step, SystemInfo } from "./types";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/${path}`, {
+      ...init,
+      headers: { "Content-Type": "application/json", "X-Rutinas": "1", ...(init.headers || {}) },
+    });
+  } catch {
+    throw new ApiError("No hay conexión con Rutinas. ¿Cerraste la ventana del programa?", 0);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(data.error || `Error ${res.status}`, res.status);
+  return data as T;
+}
+
+const post = <T>(path: string, body?: unknown) =>
+  request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+
+export const api = {
+  system: () => request<SystemInfo>("system"),
+  status: () => request<EngineStatus>("status"),
+  settings: () => request<AppSettings>("settings"),
+  saveSettings: (s: Partial<AppSettings>) => request<AppSettings>("settings", { method: "PUT", body: JSON.stringify(s) }),
+
+  routines: () => request<{ routines: RoutineSummary[] }>("routines").then((r) => r.routines),
+  routine: (id: number) => request<Routine>(`routines/${id}`),
+  createRoutine: (data: { name: string; steps: Step[]; description?: string }) => post<Routine>("routines", data),
+  updateRoutine: (id: number, data: Partial<Pick<Routine, "name" | "description" | "steps" | "options">>) =>
+    request<Routine>(`routines/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteRoutine: (id: number) => request<{ ok: true }>(`routines/${id}`, { method: "DELETE" }),
+  duplicate: (id: number) => post<Routine>(`routines/${id}/duplicate`),
+  importRoutine: (data: unknown) => post<Routine>("routines/import", data),
+  exportUrl: (id: number) => `/api/routines/${id}/export`,
+
+  runs: (routineId?: number) =>
+    request<{ runs: Run[] }>(`runs${routineId ? `?routine=${routineId}` : ""}`).then((r) => r.runs),
+
+  startRecording: (name: string) => post<EngineStatus>("record/start", { name }),
+  stopRecording: () => post<EngineStatus>("record/stop"),
+  cancelRecording: () => post<EngineStatus>("record/cancel"),
+  play: (id: number, options: PlayOptions) => post<EngineStatus>(`routines/${id}/play`, { options, save_options: true }),
+  stopPlayback: () => post<EngineStatus>("play/stop"),
+};

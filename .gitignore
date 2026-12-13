@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Datos locales del usuario (base de datos, clave)
+data/
+
+# Node
+frontend/node_modules/
+frontend/*.tsbuildinfo
+
+# Material de trabajo de diseño (capturas, maquetas)
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/questions/
+
+# Sistema
+.DS_Store
+Thumbs.db
+*.log
