@@ -3,7 +3,8 @@ export type KeyDef = { name?: string; char?: string; vk?: number; dead?: boolean
 export type PathPoint = { p: Pos; dt: number };
 export type Button = "left" | "right" | "middle";
 
-type Base = { id: string; delay: number; note?: string };
+/** rt: segundo de la grabación en que ocurrió el paso (sincroniza con el vídeo). */
+type Base = { id: string; delay: number; note?: string; rt?: number };
 
 export type Step = Base &
   (
@@ -47,6 +48,47 @@ export type PlayOptions = {
   coords: "auto" | "smart" | "proportional" | "absolute";
   moves: boolean;
   pause_between: number;
+  ai_return: boolean; // volver al punto de inicio con IA antes de repetir
+  ai_each: boolean; // antes de cada vuelta (si no, solo antes de la primera)
+  ai_provider: AiProviderId;
+};
+
+export type AiProviderId = "claude" | "gemini";
+
+export type RoutineMedia = { video: boolean; frames: number; duration: number; bytes: number; anchor: boolean };
+
+/** Índice del vídeo de una grabación: un valor por fotograma en cada lista. */
+export type MediaIndex = {
+  region: [number, number, number, number];
+  width: number;
+  height: number;
+  fps: number;
+  bytes: number;
+  truncated: boolean;
+  t: number[];
+  x: number[];
+  y: number[];
+  keys: string[];
+  buttons: string[];
+};
+
+export type AiProviderStatus = {
+  id: AiProviderId;
+  label: string;
+  available: boolean;
+  configured: boolean;
+  detail: string;
+  auth: string;
+  version?: string;
+  model?: string;
+};
+
+export type SecretInfo = { configured: boolean; source: string | null; hint: string };
+
+export type AiStatus = {
+  providers: AiProviderStatus[];
+  keys: { gemini: SecretInfo; anthropic: SecretInfo };
+  default: AiProviderId;
 };
 
 export type RoutineSummary = {
@@ -65,7 +107,7 @@ export type RoutineSummary = {
   timeline: [number, number, number][];
 };
 
-export type Routine = RoutineSummary & { steps: Step[]; screens: Monitor[] };
+export type Routine = RoutineSummary & { steps: Step[]; screens: Monitor[]; media?: RoutineMedia };
 
 export type Warning = { level: "error" | "warning"; code: string; title: string; text: string };
 
@@ -77,6 +119,12 @@ export type AppSettings = {
   sounds: boolean;
   record_monitor: number | null;
   record_mode: "normal" | "game";
+  video_quality: "off" | "low" | "medium" | "high";
+  ai_provider: AiProviderId;
+  claude_model: string;
+  gemini_model: string;
+  ai_max_attempts: number;
+  ai_timeout: number;
   labels: { start_record_key: string; stop_record_key: string; abort_play_key: string };
 };
 
@@ -91,6 +139,7 @@ export type SystemInfo = {
   settings: AppSettings;
   version: string;
   installed: boolean;
+  input: { method: "sendinput" | "uinput" | "xtest" | "none"; uinput: { available: boolean; writable: boolean } | null };
 };
 
 export type EngineResult = {
@@ -107,7 +156,7 @@ export type EngineStatus = {
   mode: "record" | "play" | null;
   countdown: number;
   last_result: EngineResult | null;
-  record?: { name: string; events: number; elapsed: number; monitor: number | null; mode: "normal" | "game" };
+  record?: { name: string; events: number; elapsed: number; monitor: number | null; mode: "normal" | "game"; video?: boolean };
   play?: {
     routine_id: number;
     routine_name: string;
@@ -119,7 +168,14 @@ export type EngineStatus = {
     step_total?: number;
     step_offset?: number;
     step_started?: number;
-    phase?: "step" | "pause";
+    phase?: "step" | "pause" | "realign";
+    realign?: {
+      attempt: number;
+      max: number;
+      provider: string;
+      state: "thinking" | "moving" | "aligned" | "gave_up" | "timeout" | "error" | "cancelled";
+      message: string;
+    };
   };
 };
 

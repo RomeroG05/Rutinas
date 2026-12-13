@@ -76,6 +76,15 @@ def main():
 
     runtime.start_hotkeys()
 
+    # Vídeos de grabaciones que quedaron a medias (cierre inesperado) o de rutinas borradas.
+    try:
+        from routines import media
+        from routines.models import Routine
+
+        media.cleanup_orphans(set(Routine.objects.values_list("id", flat=True)))
+    except Exception as exc:  # pragma: no cover
+        print(f"Aviso: no se pudieron limpiar los vídeos huérfanos: {exc}")
+
     from waitress import serve
     from rutinas_project.wsgi import application
 

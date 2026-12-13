@@ -1,7 +1,9 @@
 import { Infinity as InfinityIcon, Info } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { api } from "../api";
 import { seconds } from "../format";
-import type { Monitor, PlayOptions } from "../types";
+import { go } from "../hooks";
+import type { AiProviderId, AiStatus, Monitor, PlayOptions } from "../types";
 
 const SPEEDS = [0.5, 1, 1.5, 2, 3];
 const COORDS: { value: PlayOptions["coords"]; label: string; help: string }[] = [
@@ -32,6 +34,9 @@ export function PlayOptionsPanel({
   perIteration,
   abortKey,
   locked = false,
+  isGame = false,
+  hasAnchor = false,
+  anchorUrl = null,
 }: {
   options: PlayOptions;
   onChange: (o: PlayOptions) => void;
@@ -39,6 +44,9 @@ export function PlayOptionsPanel({
   perIteration: number;
   abortKey: string;
   locked?: boolean;
+  isGame?: boolean;
+  hasAnchor?: boolean;
+  anchorUrl?: string | null;
 }) {
   const id = useId();
   const set = (patch: Partial<PlayOptions>) => onChange({ ...options, ...patch });
@@ -222,6 +230,10 @@ export function PlayOptionsPanel({
           </span>
         </label>
 
+        {isGame && (
+          <AiReturnOptions options={options} set={set} hasAnchor={hasAnchor} anchorUrl={anchorUrl} />
+        )}
+
         <div className="opt-summary num">
           <Info size={16} aria-hidden="true" />
           <span>
@@ -238,5 +250,97 @@ export function PlayOptionsPanel({
         </div>
       </fieldset>
     </section>
+  );
+}
+
+/** Retorno automático al punto de inicio con IA (solo rutinas de juego). */
+function AiReturnOptions({
+  options,
+  set,
+  hasAnchor,
+  anchorUrl,
+}: {
+  options: PlayOptions;
+  set: (patch: Partial<PlayOptions>) => void;
+  hasAnchor: boolean;
+  anchorUrl: string | null;
+}) {
+  const id = useId();
+  const [status, setStatus] = useState<AiStatus | null>(null);
+
+  useEffect(() => {
+    if (!options.ai_return || status) return;
+    api.aiStatus().then(setStatus).catch(() => undefined);
+  }, [options.ai_return, status]);
+
+  const chosen = status?.providers.find((p) => p.id === options.ai_provider);
+
+  return (
+    <div className="ai-return">
+      <label className="switch">
+        <input
+          type="checkbox"
+          checked={options.ai_return}
+          disabled={!hasAnchor}
+          onChange={(e) => set({ ai_return: e.target.checked })}
+        />
+        <span className="track" aria-hidden="true" />
+        <span>
+          <strong style={{ display: "block", fontSize: "var(--fs-md)" }}>Volver al punto de inicio con IA</strong>
+          <span className="hint">
+            {hasAnchor
+              ? "Antes de repetir, la IA compara la pantalla con cómo empezó la grabación y mueve al personaje y la cámara hasta que coinciden."
+              : "Necesita la captura del punto de inicio, que se guarda al grabar. Vuelve a grabar esta rutina para usarlo."}
+          </span>
+        </span>
+      </label>
+
+      {options.ai_return && (
+        <div className="ai-return-body">
+          {anchorUrl && (
+            <figure className="anchor-thumb">
+              <img src={anchorUrl} alt="Captura del punto de inicio de la rutina" />
+              <figcaption>Punto de inicio</figcaption>
+            </figure>
+          )}
+          <div className="field">
+            <span className="field-label" id={`${id}p`}>
+              Motor de IA
+            </span>
+            <div className="segmented" role="group" aria-labelledby={`${id}p`}>
+              {(
+                [
+                  ["claude", "Claude Code"],
+                  ["gemini", "Gemini"],
+                ] as [AiProviderId, string][]
+              ).map(([v, l]) => (
+                <button key={v} type="button" aria-pressed={options.ai_provider === v} onClick={() => set({ ai_provider: v })}>
+                  {l}
+                </button>
+              ))}
+            </div>
+            {chosen && (
+              <span className="hint ai-state" data-ok={chosen.configured}>
+                {chosen.configured ? "Listo. " : ""}
+                {chosen.detail}{" "}
+                {!chosen.configured && (
+                  <a href="#/ajustes" onClick={(e) => (e.preventDefault(), go("/ajustes"))}>
+                    Configurarlo en Ajustes
+                  </a>
+                )}
+              </span>
+            )}
+          </div>
+          <label className="switch">
+            <input type="checkbox" checked={options.ai_each} onChange={(e) => set({ ai_each: e.target.checked })} />
+            <span className="track" aria-hidden="true" />
+            <span>
+              <strong style={{ display: "block", fontSize: "var(--fs-md)" }}>Antes de cada vuelta</strong>
+              <span className="hint">Si lo apagas, solo vuelve al inicio antes de la primera vuelta.</span>
+            </span>
+          </label>
+        </div>
+      )}
+    </div>
   );
 }

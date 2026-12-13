@@ -48,6 +48,14 @@ class FakeOut:
     def move_relative(self, dx, dy):
         self.log.append(("move", dx, dy, time.perf_counter()))
 
+    def button(self, name, down):
+        self.log.append(("button", name, down, time.perf_counter()))
+
+    def wheel(self, dx, dy):
+        self.log.append(("wheel", dx, dy, time.perf_counter()))
+
+    has_keycodes = True
+
     def close(self):
         pass
 
@@ -65,7 +73,7 @@ class FakeCtl:
 
 def test_player_keeps_exact_timing(monkeypatch):
     log = []
-    monkeypatch.setattr(player_mod, "GameOutput", lambda kb: FakeOut(log))
+    monkeypatch.setattr(player_mod, "GameOutput", lambda *a, **k: FakeOut(log))
     import pynput.keyboard
     import pynput.mouse
 

@@ -70,6 +70,8 @@ def clean_step(s) -> dict:
            "delay": round(_num(s.get("delay"), 0, 3600), 3)}
     if s.get("note"):
         out["note"] = str(s["note"])[:200]
+    if s.get("rt") is not None:  # momento de la grabación (vídeo)
+        out["rt"] = round(_num(s.get("rt"), 0, 86400), 4)
     if t in ("move", "drag"):
         out["path"] = _path(s.get("path"))
         if t == "drag":

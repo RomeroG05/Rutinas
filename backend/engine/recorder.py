@@ -9,7 +9,7 @@ import time
 from typing import Callable
 
 from .hotkeys import ComboTracker, Hotkey
-from .keys import key_to_dict
+from .keys import key_id, key_to_dict
 
 log = logging.getLogger("engine")
 
@@ -60,6 +60,14 @@ class Recorder:
         self._last_abs: tuple[int, int] | None = None
         if game:
             self.area = None  # la cámara no depende de la pantalla
+        # Estado en vivo para el vídeo: cursor y lo que hay pulsado en cada instante.
+        self.cursor: tuple[int, int] = (0, 0)
+        self._held_keys: dict[str, None] = {}
+        self._held_buttons: dict[str, None] = {}
+
+    def probe(self) -> tuple[int, int, str, str]:
+        """(x, y, teclas, botones) en este instante; lo consulta la captura de vídeo."""
+        return (*self.cursor, " ".join(self._held_keys), " ".join(self._held_buttons))
 
     @property
     def count(self) -> int:
@@ -88,6 +96,7 @@ class Recorder:
     def _on_move(self, x, y, *args):
         if _injected(args):
             return
+        self.cursor = (int(x), int(y))
         if self.game:
             if self._raw is None:  # sin Raw Input: relativo a partir de las posiciones
                 if self._last_abs is not None:
@@ -111,6 +120,11 @@ class Recorder:
         name = getattr(button, "name", "left")
         if name not in ("left", "right", "middle"):
             return
+        self.cursor = (int(x), int(y))
+        if pressed:
+            self._held_buttons[name] = None
+        else:
+            self._held_buttons.pop(name, None)
         if pressed:
             if not self._inside(x, y):
                 self._focus_outside = True
@@ -133,6 +147,7 @@ class Recorder:
         kd = key_to_dict(key)
         if kd is None:
             return
+        self._held_keys[key_id(kd)] = None
         self._combo.press(kd)
         if self._combo.matches(kd, self.stop_key):
             self._stop_key_down = True
@@ -150,6 +165,8 @@ class Recorder:
             return
         kd = key_to_dict(key)
         self._combo.release(kd)
+        if kd is not None:
+            self._held_keys.pop(key_id(kd), None)
         if kd is None or self.stop_key.main_matches(kd):
             return
         if self.area is not None:
@@ -170,12 +187,12 @@ class Recorder:
         self._mouse.start()
         self._keyboard.start()
         if self.game:
-            from .gameinput import RawMouseCapture
+            from .gameinput import raw_mouse_capture
 
-            raw = RawMouseCapture(self._on_raw)
-            if raw.start():
+            raw = raw_mouse_capture(self._on_raw)
+            if raw is not None and raw.start():
                 self._raw = raw
-        log.info("Grabación iniciada%s", " (modo juego, Raw Input)" if self._raw else " (modo juego)" if self.game else "")
+        log.info("Grabación iniciada%s", " (modo juego, ratón en bruto)" if self._raw else " (modo juego)" if self.game else "")
 
     def stop(self, trim_ui_click: bool = False) -> list[dict]:
         self._stopping = True

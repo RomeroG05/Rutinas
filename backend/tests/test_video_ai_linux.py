@@ -1,0 +1,368 @@
+"""Vídeo de la grabación, retorno con IA y entrada de bajo nivel de Linux (sin pantalla ni red)."""
+import json
+import threading
+import time
+
+import pytest
+
+from engine import video
+from engine.ai import base
+from engine.ai.base import AlignContext, Correction, ProviderError, extract_json, parse_correction
+from engine.ai.servo import Realigner, allowed_keys_from_steps, look_hint_from_steps
+from engine.compiler import compile_events, compile_game_events
+
+
+# -- vídeo -----------------------------------------------------------------------
+
+def _fake_grabber(region):
+    w, h = region[2], region[3]
+    return bytes([40, 80, 160, 0]) * (w * h), (w, h)  # BGRX de un color
+
+
+def test_frame_recorder_writes_aligned_index(tmp_path):
+    state = {"x": 10, "y": 20}
+    rec = video.FrameRecorder(tmp_path, (0, 0, 320, 200), video.VideoQuality(20, 160, 60), time.perf_counter(),
+                              lambda: (state["x"], state["y"], "c:w n:space", "left"), grabber=_fake_grabber)
+    rec.start()
+    time.sleep(0.4)
+    index = rec.stop()
+    frames = index["frames"]
+    assert 4 <= len(frames) <= 10
+    assert index["width"] == 160 and index["height"] == 100  # reducido a la mitad
+    # Tiempos crecientes, con el ritmo pedido (20 fps = 50 ms).
+    ts = [f[0] for f in frames]
+    assert ts == sorted(ts) and ts[1] - ts[0] == pytest.approx(0.05, abs=0.03)
+    # Fotogramas contiguos en un único archivo y legibles uno a uno.
+    assert all(frames[i][1] + frames[i][2] == frames[i + 1][1] for i in range(len(frames) - 1))
+    store = video.FrameStore(tmp_path)
+    assert store.frame(2)[:2] == b"\xff\xd8"  # JPEG
+    assert store.frame(len(frames)) is None
+    assert frames[0][3:] == [10, 20, "c:w n:space", "left"]
+
+
+def test_frame_recorder_stops_at_size_limit(tmp_path):
+    rec = video.FrameRecorder(tmp_path, (0, 0, 64, 64), video.VideoQuality(50, 64, 60), time.perf_counter(),
+                              lambda: (0, 0, "", ""), max_bytes=2500, grabber=_fake_grabber)
+    rec.start()
+    time.sleep(0.4)
+    index = rec.stop()
+    assert index["truncated"] is True
+    assert index["bytes"] <= 2500
+
+
+def test_frame_recorder_without_frames_leaves_nothing(tmp_path):
+    rec = video.FrameRecorder(tmp_path, (0, 0, 64, 64), video.VideoQuality(1, 64, 60), time.perf_counter() + 60,
+                              lambda: (0, 0, "", ""), grabber=_fake_grabber)
+    rec.start()
+    assert rec.stop() is None
+    assert not (tmp_path / video.DATA_FILE).exists()
+
+
+def test_steps_keep_recording_time_for_video():
+    mons = [{"x": 0, "y": 0, "width": 1920, "height": 1080, "primary": True, "scale": 1.0}]
+    steps = compile_events([
+        {"k": "down", "x": 100, "y": 100, "b": "left", "t": 2.5},
+        {"k": "up", "x": 100, "y": 100, "b": "left", "t": 2.6},
+        {"k": "kdown", "key": {"char": "a"}, "t": 4.0},
+    ], mons)
+    assert [s["rt"] for s in steps] == [2.5, 4.0]
+    game = compile_game_events([{"k": "kdown", "key": {"char": "w"}, "t": 1.25},
+                                {"k": "kup", "key": {"char": "w"}, "t": 2.0}])
+    assert [s["rt"] for s in game] == [1.25, 2.0]
+
+
+# -- validación de lo que propone la IA -------------------------------------------
+
+def test_parse_correction_whitelists_and_clamps():
+    data = {"matched": False, "confidence": 3, "reason": "x" * 1000, "actions": [
+        {"type": "look", "dx": 99999, "dy": -5},
+        {"type": "key", "key": "W", "ms": 99999},
+        {"type": "key", "key": "alt", "ms": 100},       # prohibida
+        {"type": "key", "key": "f4", "ms": 100},        # prohibida
+        {"type": "key", "key": "p", "ms": 100},         # no permitida en esta rutina
+        {"type": "shell", "cmd": "rm -rf /"},           # desconocida
+        {"type": "wait", "ms": -4},                     # vacía
+    ]}
+    c = parse_correction(data, ["w", "a", "s", "d", "alt", "f4"])
+    assert c.confidence == 1.0 and len(c.reason) == 300
+    assert c.actions == [{"type": "look", "dx": base.MAX_LOOK, "dy": -5},
+                         {"type": "key", "key": "w", "ms": base.MAX_KEY_MS}]
+
+
+def test_parse_correction_limits_number_of_actions():
+    data = {"matched": False, "confidence": 0.1, "reason": "", "actions": [{"type": "wait", "ms": 10}] * 50}
+    assert len(parse_correction(data, []).actions) == base.MAX_ACTIONS
+
+
+def test_extract_json_from_markdown_and_errors():
+    assert extract_json('Claro:\n```json\n{"matched": true, "a": "}"}\n```') == {"matched": True, "a": "}"}
+    assert extract_json('texto {"x": {"y": 1}} más') == {"x": {"y": 1}}
+    with pytest.raises(ProviderError):
+        extract_json("sin json")
+
+
+def test_allowed_keys_and_look_hint_from_routine():
+    steps = [{"type": "key_down", "key": {"char": "E"}}, {"type": "key_down", "key": {"name": "alt"}},
+             {"type": "look", "path": [{"dx": 30, "dy": 0, "dt": 0}, {"dx": -50, "dy": 0, "dt": 0.01}]}]
+    keys = allowed_keys_from_steps(steps)
+    assert "w" in keys and "e" in keys and "alt" not in keys
+    assert "80" in look_hint_from_steps(steps)
+
+
+# -- bucle de realineación ----------------------------------------------------------
+
+class ScriptedProvider(base.VisionAgentProvider):
+    id, label = "fake", "Falsa"
+
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.contexts = []
+
+    def status(self):
+        return base.ProviderStatus("fake", "Falsa", True, True, "")
+
+    def test(self):
+        return "ok"
+
+    def compare(self, anchor, current, ctx, cancel, timeout):
+        self.contexts.append(ctx)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+class RecordingOutput:
+    def __init__(self):
+        self.log = []
+
+    def key(self, kd, down, fallback_key=None):
+        self.log.append(("key", kd, down))
+
+    def move_relative(self, dx, dy):
+        self.log.append(("move", dx, dy))
+
+
+def _realigner(provider, out=None, cancel=None, **kw):
+    return Realigner(provider, out or RecordingOutput(), lambda: b"current", b"anchor", ["w", "a"],
+                     cancel=cancel or threading.Event(), sleep=lambda s: None, **kw)
+
+
+def test_realigner_corrects_then_confirms():
+    provider = ScriptedProvider([
+        Correction(False, 0.2, "girar y avanzar", [{"type": "look", "dx": 100, "dy": -20},
+                                                  {"type": "key", "key": "w", "ms": 300}]),
+        Correction(True, 0.9, "igual", []),
+    ])
+    out = RecordingOutput()
+    progress = []
+    res = _realigner(provider, out, on_progress=progress.append).run()
+    assert res.status == "aligned" and res.attempts == 2
+    moves = [e for e in out.log if e[0] == "move"]
+    assert sum(m[1] for m in moves) == 100 and sum(m[2] for m in moves) == -20
+    assert len(moves) == 2  # 100 cuentas en tramos de 40 → 2 envíos suaves
+    assert [e for e in out.log if e[0] == "key"] == [("key", {"char": "w"}, True), ("key", {"char": "w"}, False)]
+    # La segunda llamada recibe el historial de la primera (bucle cerrado).
+    assert provider.contexts[1].history[0]["actions"][0]["dx"] == 100
+    assert progress[-1]["realign"]["state"] == "aligned"
+
+
+def test_realigner_low_confidence_is_not_a_match_and_gives_up():
+    provider = ScriptedProvider([Correction(True, 0.3, "no estoy seguro", []),])
+    res = _realigner(provider).run()
+    assert res.status == "gave_up"
+
+
+def test_realigner_stops_after_max_attempts():
+    step = Correction(False, 0.1, "más", [{"type": "wait", "ms": 10}])
+    res = _realigner(ScriptedProvider([step] * 5), max_attempts=3).run()
+    assert res.status == "gave_up" and res.attempts == 3
+
+
+def test_realigner_reports_provider_errors_and_cancel():
+    assert _realigner(ScriptedProvider([ProviderError("sin sesión")])).run().status == "error"
+    cancel = threading.Event()
+    cancel.set()
+    provider = ScriptedProvider([base.Cancelled()])
+    assert _realigner(provider, cancel=cancel).run().status == "cancelled"
+
+
+def test_realigner_never_leaves_a_key_pressed_when_cancelled():
+    cancel = threading.Event()
+    out = RecordingOutput()
+
+    def sleep(_):
+        cancel.set()
+        raise base.Cancelled()
+
+    r = Realigner(ScriptedProvider([Correction(False, 0, "", [{"type": "key", "key": "w", "ms": 500}])]), out,
+                  lambda: b"", b"", ["w"], cancel=cancel, sleep=sleep)
+    assert r.run().status == "cancelled"
+    assert out.log == [("key", {"char": "w"}, True), ("key", {"char": "w"}, False)]
+
+
+# -- el reproductor con retorno con IA ------------------------------------------------
+
+def _fake_player_env(monkeypatch, log):
+    from engine import player as player_mod
+    import pynput.keyboard
+    import pynput.mouse
+
+    class Out(RecordingOutput):
+        has_keycodes = True
+
+        def __init__(self, *a, **k):
+            super().__init__()
+            self.log = log
+
+        def button(self, name, down):
+            pass
+
+        def wheel(self, dx, dy):
+            pass
+
+        def close(self):
+            pass
+
+    class Ctl:
+        def __init__(self, *a, **k):
+            pass
+
+        press = release = lambda *a: None
+
+    monkeypatch.setattr(player_mod, "GameOutput", Out)
+    monkeypatch.setattr(pynput.keyboard, "Controller", Ctl)
+    monkeypatch.setattr(pynput.mouse, "Controller", Ctl)
+    monkeypatch.setattr(video, "grab_jpeg", lambda region, w=0, q=0: b"jpeg")
+    return player_mod
+
+
+@pytest.mark.parametrize("each,expected_calls", [(False, 1), (True, 2)])
+def test_player_returns_to_origin_before_loop(monkeypatch, each, expected_calls):
+    log = []
+    player_mod = _fake_player_env(monkeypatch, log)
+    provider = ScriptedProvider([Correction(True, 0.95, "ok", [])] * 3)
+    plan = player_mod.RealignPlan(provider=provider, anchor=b"a", region=(0, 0, 10, 10), each=each)
+    steps = [{"type": "key_down", "delay": 0, "key": {"char": "w"}}, {"type": "key_up", "delay": 0.01, "key": {"char": "w"}}]
+    p = player_mod.Player(steps, [], {"repeat": 2, "pause_between": 0}, None, lambda e: None, realign=plan)
+    p._start_abort_listener = lambda: None
+    assert p.run() == ("completed", None)
+    assert len(provider.contexts) == expected_calls
+    assert p.notes == []
+
+
+def test_player_keeps_playing_and_notes_when_ai_fails(monkeypatch):
+    player_mod = _fake_player_env(monkeypatch, [])
+    plan = player_mod.RealignPlan(provider=ScriptedProvider([ProviderError("Gemini rechazó la clave")]),
+                                  anchor=b"a", region=(0, 0, 10, 10))
+    p = player_mod.Player([{"type": "wait", "delay": 0, "seconds": 0}], [], {"repeat": 1}, None, lambda e: None,
+                          realign=plan)
+    p._start_abort_listener = lambda: None
+    assert p.run() == ("completed", None)
+    assert p.notes and "Gemini rechazó la clave" in p.notes[0]
+
+
+# -- proveedores (sin red ni CLI) ----------------------------------------------------
+
+def test_claude_provider_uses_structured_output(monkeypatch):
+    from engine.ai import claude_code
+
+    seen = {}
+
+    def fake_run(cmd, stdin_text, timeout, cancel, cwd=None, env=None):
+        import os
+
+        seen["cmd"], seen["files"] = cmd, sorted(os.listdir(cwd))
+        return 0, json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "",
+                              "structured_output": {"matched": False, "confidence": 0.4, "reason": "a la izquierda",
+                                                    "actions": [{"type": "look", "dx": -200, "dy": 0}]}}), ""
+
+    monkeypatch.setattr(claude_code, "find_cli", lambda: "/usr/bin/claude")
+    monkeypatch.setattr(claude_code, "run_cancellable", fake_run)
+    p = claude_code.ClaudeCodeProvider(model="sonnet")
+    c = p.compare(b"A", b"B", AlignContext(1, 8, ["w"]), threading.Event(), 30)
+    assert c.actions == [{"type": "look", "dx": -200, "dy": 0}]
+    assert seen["files"] == ["current.jpg", "reference.jpg"]
+    cmd = seen["cmd"]
+    assert "-p" in cmd and "--json-schema" in cmd and cmd[cmd.index("--tools") + 1] == "Read"
+    assert "--bare" not in cmd and cmd[cmd.index("--model") + 1] == "sonnet"
+
+
+def test_claude_provider_with_api_key_uses_bare(monkeypatch):
+    from engine.ai import claude_code
+
+    cmd, env = claude_code.ClaudeCodeProvider(api_key="sk-test")._command("claude", None)
+    assert "--bare" in cmd and env["ANTHROPIC_API_KEY"] == "sk-test"
+
+
+def test_gemini_provider_builds_multimodal_request(monkeypatch):
+    from engine.ai import gemini
+
+    seen = {}
+
+    def fake_call(self, body, cancel, timeout):
+        seen["body"] = body
+        return {"candidates": [{"content": {"parts": [{"text": '{"matched": true, "confidence": 0.8, '
+                                                                 '"reason": "igual", "actions": []}'}]}}]}
+
+    monkeypatch.setattr(gemini.GeminiProvider, "_call", fake_call)
+    c = gemini.GeminiProvider("k" * 30).compare(b"A", b"B", AlignContext(1, 8, ["w"]), threading.Event(), 30)
+    assert c.matched and c.confidence == 0.8
+    parts = seen["body"]["contents"][0]["parts"]
+    assert [p["inline_data"]["mime_type"] for p in parts if "inline_data" in p] == ["image/jpeg", "image/jpeg"]
+    schema = seen["body"]["generationConfig"]["responseSchema"]
+    assert schema["type"] == "OBJECT" and schema["properties"]["actions"]["items"]["type"] == "OBJECT"
+
+
+def test_gemini_without_key_is_not_configured():
+    from engine.ai import gemini
+
+    st = gemini.GeminiProvider(None).status()
+    assert not st.configured and "aistudio" in st.detail
+
+
+# -- claves ----------------------------------------------------------------------------
+
+def test_secret_store_roundtrip_never_exposes_value(tmp_path, monkeypatch):
+    from engine.secret_store import SecretStore
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    store = SecretStore(tmp_path)
+    assert store.describe("gemini_api_key")["configured"] is False
+    store.set("gemini_api_key", "  AIzaSyEXAMPLE-key-1234  ")
+    assert store.get("gemini_api_key") == "AIzaSyEXAMPLE-key-1234"
+    desc = store.describe("gemini_api_key")
+    assert desc == {"configured": True, "source": desc["source"], "hint": "1234"}
+    assert "AIzaSyEXAMPLE" not in (tmp_path / "secrets.json").read_text()  # nunca en claro en Windows
+    store.delete("gemini_api_key")
+    assert store.get("gemini_api_key") is None
+    monkeypatch.setenv("GEMINI_API_KEY", "from-env-abcd")
+    assert store.describe("gemini_api_key")["source"] == "env:GEMINI_API_KEY"
+
+
+# -- Linux: uinput y XInput2 (lógica pura) ------------------------------------------------
+
+def test_uinput_structures_and_key_codes():
+    from engine import linux_input as li
+
+    assert li._USER_DEV.size == 1116  # struct uinput_user_dev
+    assert li._EVENT.size in (16, 24)  # struct input_event (32 / 64 bits)
+    assert li.UI_SET_EVBIT == 0x40045564 and li.UI_DEV_CREATE == 0x5501
+    inp = li.LinuxInput.__new__(li.LinuxInput)
+    inp._keymap = li._XKeymap.__new__(li._XKeymap)
+    inp._keymap.display = None  # sin servidor X: distribución de EE. UU.
+    assert inp.evdev_code({"char": "w"}) == 17
+    assert inp.evdev_code({"char": "W"}) == 17
+    assert inp.evdev_code({"char": "!"}) == 2
+    assert inp.evdev_code({"name": "space"}) == 57
+    assert inp.evdev_code({"name": "f24"}) == 194
+    assert inp.evdev_code({"char": "ñ"}) is None  # sin X: se usa el respaldo
+
+
+def test_xi_raw_valuator_parsing():
+    from engine.linux_rawmouse import parse_raw
+
+    assert parse_raw(bytes([0b11]), [3.5, -2.0]) == (3.5, -2.0)
+    assert parse_raw(bytes([0b10]), [7.0]) == (0.0, 7.0)          # solo eje Y
+    assert parse_raw(bytes([0b101]), [1.0, 9.0]) == (1.0, 0.0)     # X y un eje que no es Y

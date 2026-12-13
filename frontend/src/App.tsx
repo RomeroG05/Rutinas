@@ -74,6 +74,12 @@ export default function App() {
     sounds: true,
     record_monitor: null,
     record_mode: "normal",
+    video_quality: "medium",
+    ai_provider: "claude",
+    claude_model: "",
+    gemini_model: "gemini-2.5-flash",
+    ai_max_attempts: 8,
+    ai_timeout: 120,
     labels: { start_record_key: "F8", stop_record_key: "F9", abort_play_key: "F10" },
   };
 

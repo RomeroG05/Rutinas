@@ -90,6 +90,18 @@ def engine_error() -> str | None:
     return _engine_error
 
 
+def input_info() -> dict:
+    """Cómo se envían el teclado y el ratón al reproducir (para Ajustes)."""
+    if IS_WINDOWS:
+        return {"method": "sendinput", "uinput": None}
+    if IS_LINUX:
+        from .linux_input import uinput_status
+
+        st = uinput_status()
+        return {"method": "uinput" if st["writable"] else "xtest", "uinput": st}
+    return {"method": "none", "uinput": None}
+
+
 def system_info() -> dict:
     warnings: list[dict] = []
     ds = display_server()
@@ -135,6 +147,7 @@ def system_info() -> dict:
         })
 
     return {
+        "input": input_info(),
         "os": platform_key(),
         "os_label": label,
         "display_server": ds,

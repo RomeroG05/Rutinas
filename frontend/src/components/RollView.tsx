@@ -10,6 +10,7 @@ import { MonitorMap } from "./MonitorMap";
 import { PlayOptionsPanel } from "./PlayOptionsPanel";
 import { StepList } from "./StepList";
 import { Timeline } from "./Timeline";
+import { VideoPreview } from "./VideoPreview";
 
 type Props = {
   id: number;
@@ -106,6 +107,9 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
   const [openStep, setOpenStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [trim, setTrim] = useState<Trim | null>(null);
+  // Vídeo: paso que ocurre en el instante mostrado, y saltos pedidos desde el rollo o la lista.
+  const [previewStep, setPreviewStep] = useState<string | null>(null);
+  const [seek, setSeek] = useState<{ t: number; nonce: number } | null>(null);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
 
@@ -127,6 +131,12 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
   useEffect(() => {
     load();
   }, [load, dataVersion]);
+
+  // Elegir un paso (en el rollo o en la lista) lleva el vídeo a su instante exacto.
+  useEffect(() => {
+    const rt = steps.find((s) => s.id === openStep)?.rt;
+    if (openStep && typeof rt === "number") setSeek({ t: rt, nonce: Date.now() });
+  }, [openStep]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Aviso si se intenta cerrar la pestaña con cambios sin guardar.
   useEffect(() => {
@@ -308,7 +318,7 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
       <Timeline
         steps={steps}
         speed={shown.speed}
-        hover={hover}
+        hover={hover ?? previewStep}
         onHover={setHover}
         onPick={(sid) => setOpenStep(sid)}
         playing={playing}
@@ -333,11 +343,27 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
         />
       )}
 
+      {routine.media?.video && !playing && (
+        <VideoPreview
+          routineId={id}
+          media={routine.media}
+          steps={steps}
+          screens={routine.screens}
+          seek={seek}
+          onStep={setPreviewStep}
+          onDeleted={() => {
+            setPreviewStep(null);
+            load();
+            toast("Vídeo borrado. La rutina sigue igual.", "info");
+          }}
+        />
+      )}
+
       <div className="open-grid">
         <StepList
           steps={steps}
           onChange={updateSteps}
-          hover={hover}
+          hover={hover ?? previewStep}
           onHover={setHover}
           openStep={openStep}
           onOpen={setOpenStep}
@@ -353,6 +379,9 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
             monitors={monitors}
             perIteration={total}
             abortKey={system?.settings.labels.abort_play_key ?? "F10"}
+            isGame={steps.some((s) => s.type === "key_down" || s.type === "look")}
+            hasAnchor={!!routine.media?.anchor}
+            anchorUrl={routine.media?.anchor ? api.anchorUrl(id) : null}
           />
           <section className="panel" aria-labelledby="where-title">
             <div className="panel-head">

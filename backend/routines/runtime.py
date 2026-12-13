@@ -1,6 +1,7 @@
 """Estado global del motor: una sola grabación o reproducción a la vez."""
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -11,10 +12,12 @@ from django.utils import timezone
 from engine.compiler import compile_events, compile_game_events, routine_duration, step_duration
 from engine.hotkeys import GlobalHotkeyListener, HotkeyError, parse_hotkey
 from engine.platform_utils import engine_error, platform_key, system_info
-from engine.player import Player, normalize_options
+from engine.player import Player, RealignPlan, normalize_options
 from engine.recorder import Recorder
 from engine.screens import get_monitors
-from engine import sounds
+from engine import sounds, video
+
+from . import media
 
 log = logging.getLogger("engine")
 
@@ -61,6 +64,8 @@ class Runtime:
         self.iteration_length = 0.0
         self.result_seq = 0
         self.last_result: dict | None = None
+        self.video: video.FrameRecorder | None = None
+        self.media_dir = None  # carpeta temporal de la grabación en curso
 
     # -- utilidades -------------------------------------------------------
     def _ensure_ready(self):
@@ -143,6 +148,7 @@ class Runtime:
                     "elapsed": round(self.recorder.elapsed(), 1) if self.recorder else 0,
                     "monitor": self.record_monitor,
                     "mode": getattr(self, "record_mode", "normal"),
+                    "video": self.video is not None,
                 }
             elif self.mode == "play":
                 data["play"] = {
@@ -208,6 +214,7 @@ class Runtime:
                 self.recorder = rec
                 self.state = "recording"
             rec.start()
+            self._start_media(rec, screens, area)
             self._sound("start")
         except Exception as exc:
             if str(exc) == "cancelled":
@@ -215,6 +222,77 @@ class Runtime:
             else:
                 log.exception("No se pudo iniciar la grabación")
                 self._finish({"kind": "record", "status": "error", "message": f"No se pudo grabar: {exc}"})
+
+    # -- vídeo y captura de referencia --------------------------------------
+    @staticmethod
+    def _monitor_at(screens: list[dict], x: int, y: int) -> dict:
+        for m in screens:
+            if m["x"] <= x < m["x"] + m["width"] and m["y"] <= y < m["y"] + m["height"]:
+                return m
+        return next((m for m in screens if m.get("primary")), screens[0])
+
+    def _start_media(self, rec: Recorder, screens: list[dict], area):
+        """Captura de referencia (para la IA) y vídeo de la grabación. Nunca impide grabar."""
+        from .models import AppSettings
+
+        if not screens or video.available():
+            return
+        folder = media.new_session_dir()
+        self.media_dir = folder
+        region = None
+        try:
+            x, y = self._cursor()
+            focus = self._monitor_at(screens, x, y)
+            if area is not None:
+                focus = self._monitor_at(screens, area[0], area[1])
+            region = (focus["x"], focus["y"], focus["width"], focus["height"])
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / video.ANCHOR_FILE).write_bytes(video.grab_jpeg(region, 1280, 85))
+            (folder / "anchor.json").write_text(json.dumps({"region": region, "monitor": screens.index(focus)}),
+                                                encoding="utf-8")
+        except Exception as exc:
+            log.warning("No se pudo guardar la captura de referencia: %s", exc)
+        quality = video.QUALITIES.get(AppSettings.load().video_quality)
+        if quality is None:  # vídeo desactivado en Ajustes
+            return
+        if area is not None:
+            vregion = area
+        elif self.record_mode == "game":
+            vregion = region  # el monitor donde está el juego
+        else:
+            xs = [m["x"] for m in screens] + [m["x"] + m["width"] for m in screens]
+            ys = [m["y"] for m in screens] + [m["y"] + m["height"] for m in screens]
+            vregion = (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+        if not vregion:
+            return
+        try:
+            self.video = video.FrameRecorder(folder, tuple(vregion), quality, rec._t0, rec.probe)
+            self.video.start()
+        except Exception as exc:
+            log.warning("No se pudo grabar el vídeo: %s", exc)
+            self.video = None
+
+    @staticmethod
+    def _cursor() -> tuple[int, int]:
+        try:
+            from pynput import mouse
+
+            x, y = mouse.Controller().position
+            return int(x), int(y)
+        except Exception:
+            return 0, 0
+
+    def _stop_media(self, keep: bool):
+        vid, self.video = self.video, None
+        if vid is not None:
+            try:
+                vid.stop()
+            except Exception as exc:
+                log.warning("Error al cerrar el vídeo: %s", exc)
+        folder, self.media_dir = self.media_dir, None
+        if not keep:
+            media.discard(folder)
+        return folder
 
     def stop_recording(self, via: str = "ui"):
         with self._lock:
@@ -230,7 +308,8 @@ class Runtime:
             self.state = "saving"
         events = rec.stop(trim_ui_click=(via == "ui"))
         self._sound("stop")
-        _db_thread(self._save_recording)(events)
+        folder = self._stop_media(keep=True)
+        _db_thread(self._save_recording)(events, folder)
 
     def cancel_recording(self):
         with self._lock:
@@ -241,10 +320,11 @@ class Runtime:
             self.recorder = None
         if rec is not None:
             rec.stop()
+            self._stop_media(keep=False)
             self._sound("stop")
             self._finish({"kind": "record", "status": "cancelled", "message": "Grabación descartada."})
 
-    def _save_recording(self, events: list[dict]):
+    def _save_recording(self, events: list[dict], folder=None):
         from .models import Routine
 
         try:
@@ -253,6 +333,7 @@ class Runtime:
             else:
                 steps = compile_events(events, self.record_screens)
             if not steps:
+                media.discard(folder)
                 self._finish({"kind": "record", "status": "empty",
                               "message": "No se grabó ninguna acción. Prueba otra vez y haz algo antes de pulsar la tecla de parada."})
                 return
@@ -264,10 +345,16 @@ class Runtime:
                 name=self.record_name, steps=steps, screens=self.record_screens, platform=platform_key(),
                 options=options,
             )
+            try:
+                media.adopt(folder, routine.id)
+            except OSError as exc:
+                log.warning("No se pudo guardar el vídeo de la rutina: %s", exc)
+                media.discard(folder)
             self._finish({"kind": "record", "status": "saved", "routine_id": routine.id,
                           "message": f"«{routine.name}» guardada con {len(steps)} pasos."})
         except Exception as exc:
             log.exception("Error al guardar la grabación")
+            media.discard(folder)
             self._finish({"kind": "record", "status": "error", "message": f"No se pudo guardar: {exc}"})
 
     # -- reproducción -----------------------------------------------------
@@ -294,14 +381,52 @@ class Runtime:
             self.play_started = 0.0
             self.iteration_length = routine_duration(routine.steps, opts["speed"])
             self.progress = {"iteration": 1, "step_index": -1, "step_total": len(routine.steps)}
+        try:
+            plan = self._realign_plan(routine, opts, settings)
+        except Exception:
+            with self._lock:
+                self.state, self.mode = "idle", None
+            raise
         run = RunLog.objects.create(routine=routine, options=opts)
         self.run_id = run.id
         threading.Thread(
             target=_db_thread(self._play_thread),
             args=(routine.id, list(routine.steps), list(routine.screens), opts, seconds,
-                  self._key(settings.abort_play_key, "f10")),
+                  self._key(settings.abort_play_key, "f10"), plan),
             daemon=True,
         ).start()
+
+    def _realign_plan(self, routine, opts: dict, settings) -> RealignPlan | None:
+        """Prepara el retorno con IA (o None si está apagado). Falla pronto y con un mensaje claro."""
+        if not opts.get("ai_return"):
+            return None
+        from engine.ai import make_provider
+        from engine.ai.servo import allowed_keys_from_steps, look_hint_from_steps
+
+        from .secrets import secret_store
+
+        folder = media.routine_dir(routine.id)
+        anchor = media.store(routine.id).anchor()
+        if not anchor:
+            raise ValueError("Esta rutina no tiene captura del punto de inicio. Vuelve a grabarla para usar el "
+                             "retorno con IA.")
+        try:
+            meta = json.loads((folder / "anchor.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            meta = {}
+        monitors = get_monitors()
+        idx = int(meta.get("monitor", 0))
+        mon = monitors[idx] if 0 <= idx < len(monitors) else next((m for m in monitors if m.get("primary")), monitors[0])
+        provider = make_provider(opts["ai_provider"], claude_model=settings.claude_model,
+                                 gemini_model=settings.gemini_model, secrets=secret_store())
+        st = provider.status()
+        if not st.configured:
+            raise ValueError(f"{provider.label}: {st.detail}")
+        return RealignPlan(
+            provider=provider, anchor=anchor, region=(mon["x"], mon["y"], mon["width"], mon["height"]),
+            each=bool(opts.get("ai_each")), max_attempts=settings.ai_max_attempts, timeout=float(settings.ai_timeout),
+            allowed_keys=allowed_keys_from_steps(routine.steps), look_hint=look_hint_from_steps(routine.steps),
+        )
 
     def _on_progress(self, data: dict):
         with self._lock:
@@ -313,13 +438,13 @@ class Runtime:
                 self.progress["step_offset"] = round(sum(step_duration(s, speed) for s in steps[:idx]), 2)
                 self.progress["step_started"] = time.time()
 
-    def _play_thread(self, routine_id, steps, screens, opts, seconds, abort_key):
+    def _play_thread(self, routine_id, steps, screens, opts, seconds, abort_key, plan=None):
         from .models import Routine, RunLog
 
-        status, error, iterations = "stopped", None, 0
+        status, error, iterations, notes = "stopped", None, 0, []
         try:
             if self._countdown(seconds):
-                player = Player(steps, screens, opts, abort_key, self._on_progress)
+                player = Player(steps, screens, opts, abort_key, self._on_progress, realign=plan)
                 with self._lock:
                     if self._cancel.is_set():
                         player = None
@@ -330,13 +455,14 @@ class Runtime:
                 if player is not None:
                     status, error = player.run()
                     iterations = player.iterations_done
+                    notes = player.notes
         except Exception as exc:
             log.exception("Error en la reproducción")
             status, error = "error", str(exc)
         finally:
             now = timezone.now()
             RunLog.objects.filter(pk=self.run_id).update(
-                status=status, error=error or "", iterations=iterations, finished_at=now)
+                status=status, error=error or ("\n".join(notes)), iterations=iterations, finished_at=now)
             if iterations:
                 routine = Routine.objects.filter(pk=routine_id).first()
                 if routine:
@@ -347,8 +473,11 @@ class Runtime:
                 "stopped": "Reproducción detenida.",
                 "error": f"La reproducción falló: {error}",
             }
+            message = messages.get(status, status)
+            if notes and status != "error":
+                message += " " + " ".join(notes)
             self._finish({"kind": "play", "status": status, "routine_id": routine_id,
-                          "iterations": iterations, "message": messages.get(status, status)})
+                          "iterations": iterations, "message": message})
 
     def stop_playback(self):
         with self._lock:

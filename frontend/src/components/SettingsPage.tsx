@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { api } from "../api";
+import { AiSettings } from "./AiSettings";
 import { HotkeyField } from "./HotkeyField";
 import type { AppSettings, SystemInfo } from "../types";
 
@@ -119,15 +120,136 @@ export function SettingsPage({
               <dd>{system.engine_ready ? "Activo" : "No disponible"}</dd>
               <dt>Monitores</dt>
               <dd>{system.monitors.length}</dd>
+              <dt>Teclado y ratón al reproducir</dt>
+              <dd>{INPUT_LABEL[system.input?.method] ?? "—"}</dd>
               <dt>Versión de Rutinas</dt>
               <dd>
                 {system.version}
                 {system.installed ? " · instalada" : " · desde el código"}
               </dd>
             </dl>
+            {system.input?.method === "xtest" && (
+              <div className="linux-uinput">
+                <p className="hint">
+                  Para que los juegos reciban las teclas y la cámara como de un teclado y un ratón reales, activa
+                  <strong> uinput</strong>. El paquete .deb lo hace al instalarse; si usas la versión portable o el
+                  código, ejecuta una vez en una terminal y reinicia la sesión:
+                </p>
+                <pre className="cmd">
+                  {"echo 'KERNEL==\"uinput\", SUBSYSTEM==\"misc\", TAG+=\"uaccess\", OPTIONS+=\"static_node=uinput\"' | sudo tee /etc/udev/rules.d/60-rutinas-uinput.rules\necho uinput | sudo tee /etc/modules-load.d/rutinas-uinput.conf\nsudo modprobe uinput\nsudo udevadm control --reload-rules && sudo udevadm trigger"}
+                </pre>
+              </div>
+            )}
           </div>
         </section>
       </div>
+      <div className="two-col">
+        <AiSettings form={form} save={save} saving={saving} toast={toast} />
+        <VideoSettings form={form} save={save} saving={saving} toast={toast} />
+      </div>
     </>
+  );
+}
+
+const INPUT_LABEL: Record<string, string> = {
+  sendinput: "SendInput y Raw Input de Windows",
+  uinput: "uinput (teclado y ratón virtuales del núcleo)",
+  xtest: "XTest del servidor X",
+  none: "No disponible",
+};
+
+const QUALITY: { value: AppSettings["video_quality"]; label: string; hint: string }[] = [
+  { value: "off", label: "Sin vídeo", hint: "Solo se guardan los pasos. La vista previa no estará disponible." },
+  { value: "low", label: "Baja · 5 imágenes por segundo", hint: "Unos 8 MB por minuto de grabación." },
+  { value: "medium", label: "Media · 8 imágenes por segundo", hint: "Unos 25 MB por minuto de grabación. Recomendada." },
+  { value: "high", label: "Alta · 12 imágenes por segundo", hint: "Unos 80 MB por minuto de grabación. Más nítida." },
+];
+
+function VideoSettings({
+  form,
+  save,
+  saving,
+  toast,
+}: {
+  form: AppSettings;
+  save: (patch: Partial<AppSettings>) => void;
+  saving: boolean;
+  toast: (text: string, tone?: "ok" | "error" | "info") => void;
+}) {
+  const id = useId();
+  const [usage, setUsage] = useState<{ bytes: number; videos: number } | null>(null);
+  const [confirm, setConfirm] = useState(false);
+
+  useEffect(() => {
+    api.mediaUsage().then(setUsage).catch(() => undefined);
+  }, []);
+
+  const clear = async () => {
+    try {
+      setUsage(await api.deleteAllMedia());
+      setConfirm(false);
+      toast("Vídeos borrados. Las rutinas siguen igual.", "info");
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+
+  const size = usage ? `${new Intl.NumberFormat("es", { maximumFractionDigits: 1 }).format(usage.bytes / 1e6)} MB` : "…";
+  const current = QUALITY.find((q) => q.value === form.video_quality) ?? QUALITY[2];
+
+  return (
+    <section className="panel" aria-labelledby={`${id}t`}>
+      <div className="panel-head">
+        <h2 id={`${id}t`}>Vídeo de las grabaciones</h2>
+      </div>
+      <div className="panel-body">
+        <p className="hint">
+          Mientras grabas, Rutinas guarda un vídeo ligero de la pantalla. En el editor puedes verlo junto a los pasos,
+          imagen a imagen, para saber qué pasaba en cada momento.
+        </p>
+        <div className="field">
+          <label htmlFor={`${id}q`}>Calidad</label>
+          <select
+            id={`${id}q`}
+            className="select"
+            value={form.video_quality}
+            disabled={saving}
+            onChange={(e) => save({ video_quality: e.target.value as AppSettings["video_quality"] })}
+          >
+            {QUALITY.map((q) => (
+              <option key={q.value} value={q.value}>
+                {q.label}
+              </option>
+            ))}
+          </select>
+          <span className="hint">{current.hint}</span>
+        </div>
+        <div className="field">
+          <span className="field-label">Espacio usado</span>
+          <span className="key-saved num">
+            <span>
+              {size}
+              {usage && <span className="hint"> · {usage.videos === 1 ? "1 vídeo" : `${usage.videos} vídeos`}</span>}
+            </span>
+            {usage && usage.videos > 0 &&
+              (confirm ? (
+                <span className="preview-confirm">
+                  <button className="btn btn-sm btn-rust" onClick={clear}>
+                    Borrar todos
+                  </button>
+                  <button className="btn btn-sm btn-ghost" onClick={() => setConfirm(false)}>
+                    Cancelar
+                  </button>
+                </span>
+              ) : (
+                <button className="btn btn-sm btn-ghost" onClick={() => setConfirm(true)}>
+                  Borrar todos los vídeos
+                </button>
+              ))}
+          </span>
+          <span className="hint">Borrar los vídeos no cambia las rutinas. Se conserva la captura del punto de inicio.</span>
+        </div>
+      </div>
+    </section>
   );
 }

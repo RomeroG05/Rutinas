@@ -1,6 +1,7 @@
 """Convierte los eventos crudos grabados en pasos legibles y editables.
 
-Tipos de paso (todos llevan "id" y "delay" = segundos de espera antes del paso):
+Tipos de paso (todos llevan "id" y "delay" = segundos de espera antes del paso; los
+grabados llevan además "rt" = segundo de la grabación en que ocurrieron, para el vídeo):
     move    {"path": [{"p": pos, "dt": s}, ...]}
     click   {"button": "left|right|middle", "pos": pos, "count": 1..3, "hold": s}
     drag    {"button": ..., "path": [{"p": pos, "dt": s}, ...]}
@@ -66,6 +67,7 @@ class _Builder:
             delay = min(delay, FIRST_DELAY_CAP)
         step["delay"] = round(delay, 3)
         step["id"] = new_id()
+        step["rt"] = round(t_start, 3)  # momento de la grabación: sincroniza con el vídeo
         self.steps.append(step)
         self.last_t = t_end
         return step
@@ -305,6 +307,7 @@ def compile_game_events(events: list[dict]) -> list[dict]:
         # El primer paso espera lo mismo que tardaste en empezar (como mucho 1 s).
         wait = t - prev_end if prev_end is not None else min(t, FIRST_DELAY_CAP)
         step["delay"] = round(max(0.0, wait), 4)
+        step["rt"] = round(t, 4)  # momento de la grabación: sincroniza con el vídeo
         steps.append(step)
         prev_end = t
         return step

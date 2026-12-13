@@ -1,0 +1,5 @@
+# Rutinas: acceso a /dev/uinput para el usuario con sesión activa (sin root ni grupos).
+# Permite crear el teclado y el ratón virtuales con los que Rutinas reproduce en Linux;
+# los juegos los ven como dispositivos reales. La etiqueta uaccess la gestiona systemd-logind:
+# solo el usuario sentado delante del equipo recibe el permiso, y lo pierde al cerrar sesión.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

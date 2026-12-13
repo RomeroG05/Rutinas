@@ -42,10 +42,12 @@ Cada rutina se ve como un **rollo de pianola**: cada clic, texto o atajo es una 
 | **Atajos globales** | **F8** empieza a grabar, **F9** termina y **F10** detiene. Funcionan desde cualquier programa y se pueden cambiar por otras teclas o combinaciones. |
 | **Avisos sonoros** | Un sonido al empezar y otro al terminar de grabar, para saberlo sin mirar. |
 | **Varios monitores** | Las rutinas se adaptan si cambia la resolución, el escalado o el número de pantallas. Puedes grabar o reproducir en una sola pantalla. |
+| **Vídeo de la grabación** | Mientras grabas se guarda un vídeo ligero de la pantalla. En el editor lo ves junto a los pasos, al milisegundo, con el cursor y las teclas pulsadas encima. |
+| **Volver al inicio con IA** | Opcional, para juegos: antes de repetir, Claude Code o Gemini comparan la pantalla con cómo empezó la grabación y llevan al personaje y la cámara al mismo sitio. |
 | **Editor** | Recorta el inicio o el final, cambia esperas, reordena, corrige textos y añade pasos a mano (abrir web, abrir programa, esperar…). |
 | **Historial** | Cada reproducción queda anotada: cuándo, cuánto duró, cuántas vueltas dio y cómo terminó. |
 | **Exportar e importar** | Pasa una rutina a otro PC en un archivo. |
-| **Privado** | Todo funciona en tu PC; no se envía nada a internet. |
+| **Privado** | Todo funciona en tu PC; no se envía nada a internet. La única excepción es «Volver al inicio con IA», si la activas: envía dos capturas del monitor del juego al motor que elijas. |
 
 ---
 
@@ -93,6 +95,15 @@ Rutinas funciona en segundo plano y se maneja desde una pestaña del navegador (
 1. Haz doble clic en **`rutinas_X.Y.Z_amd64.deb`** y pulsa **Instalar paquete** (o usa el mismo comando `apt` de Ubuntu).
 2. Linux Mint (Cinnamon, MATE y Xfce) ya usa Xorg: no tienes que cambiar nada.
 3. **Para iniciarla:** menú → **Accesorios** → **Rutinas**, o `rutinas` en una terminal.
+
+> **Teclas y cámara en juegos (uinput).** El paquete `.deb` crea un teclado y un ratón virtuales que los juegos ven como reales, y da permiso al usuario de la sesión sin `sudo`. Si usas la versión portable o el código, actívalo una vez y vuelve a iniciar sesión:
+> ```bash
+> echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/60-rutinas-uinput.rules
+> echo uinput | sudo tee /etc/modules-load.d/rutinas-uinput.conf
+> sudo modprobe uinput
+> sudo udevadm control --reload-rules && sudo udevadm trigger
+> ```
+> **Ajustes → Este equipo** muestra qué método se usa: «uinput» es el bueno; «XTest» funciona, pero algunos juegos lo ignoran.
 
 ### Debian
 
@@ -188,7 +199,40 @@ Para que salga igual:
 - No cambies la sensibilidad del ratón en el juego entre grabar y reproducir.
 - Si el juego se ejecuta como administrador, Rutinas también tiene que hacerlo; si no, Windows no deja grabar ni enviar teclas a ese juego.
 - Algunos juegos online con sistemas antitrampas bloquean o castigan las pulsaciones simuladas. Usar macros puede ir contra sus normas: revísalas antes.
-- En Linux, la cámara se calcula a partir del cursor, que es menos preciso en juegos que lo bloquean.
+- En Linux, la cámara se graba del ratón físico (XInput2 Raw), así que funciona aunque el juego bloquee el cursor en el centro.
+
+### Ver el vídeo de la grabación
+
+Al abrir una rutina grabada aparece **Vídeo de la grabación**, encima de la lista de pasos. Solo enseña lo que se grabó: **no mueve tu ratón ni pulsa teclas**.
+
+![Vídeo de una grabación de juego en el editor: la imagen con el cursor marcado, las teclas W y Espacio pulsadas, el tiempo 00:01.621 y debajo la barra de tiempo con un punto por paso y los datos del paso: cursor, teclas y duración](docs/capturas/13-video.png)
+
+- **Elige un paso** en el rollo o en la lista y el vídeo salta a ese instante. Al revés, **mueve el vídeo** y se resalta el paso que ocurría.
+- Arriba a la derecha está el tiempo exacto (`MM:SS.mmm` y en milisegundos). Abajo a la izquierda, las teclas y botones que estaban pulsados.
+- Debajo: posición del cursor (en píxeles y en % de la pantalla), qué había pulsado y cuánto duró el paso.
+- Teclado: **Espacio** reproduce o pausa, **← →** avanzan imagen a imagen (**Mayús** para saltar 1 s), **,** y **.** van al paso anterior o siguiente.
+- La calidad se elige en **Ajustes → Vídeo de las grabaciones**: baja (unos 8 MB por minuto), media (25 MB, la predeterminada), alta (80 MB) o sin vídeo. Desde ahí también se borran todos los vídeos; las rutinas no cambian.
+
+### Volver al punto de inicio con IA (opcional)
+
+Para repetir una rutina de juego, el personaje tiene que empezar en el mismo sitio y mirando al mismo lado. Al grabar, Rutinas guarda una captura de ese **punto de inicio**. Con esta opción, antes de repetir, una IA compara la pantalla actual con esa captura y mueve al personaje y la cámara poco a poco hasta que coinciden.
+
+![Opciones de una rutina de juego: interruptor «Volver al punto de inicio con IA», miniatura del punto de inicio, selector Claude Code o Gemini e interruptor «Antes de cada vuelta»](docs/capturas/14-ia-inicio.png)
+
+1. En **Ajustes → Volver al inicio con IA**, vincula al menos un motor:
+   - **Claude Code:** instálalo desde [claude.com/claude-code](https://claude.com/claude-code), escribe `claude` en una terminal e inicia sesión. Rutinas lo detecta solo. Si prefieres, guarda una clave de API de Anthropic.
+   - **Gemini:** crea una clave gratuita en [aistudio.google.com/apikey](https://aistudio.google.com/apikey) y pégala. Se guarda cifrada con tu usuario de Windows, o en Linux en el llavero del sistema (si no hay, en un archivo que solo tu usuario puede leer). No se vuelve a mostrar.
+2. Pulsa **Probar conexión**.
+3. En la rutina, activa **Volver al punto de inicio con IA**, elige el motor y si quieres hacerlo **antes de cada vuelta** o solo antes de la primera.
+
+![Ajustes de IA: estado de Claude Code y Gemini, clave de API, modelo, intentos y tiempo máximo; y a la derecha los ajustes del vídeo](docs/capturas/15-ajustes-ia.png)
+
+A tener en cuenta:
+
+- Cada intento tarda unos segundos y tiene un coste pequeño en tu cuenta del motor elegido. Se para al coincidir o al llegar a los **intentos** o el **tiempo máximo** de Ajustes. Si no lo consigue, la rutina se reproduce igual y te avisa al terminar.
+- La IA solo puede usar las teclas de movimiento y las que ya usa la rutina, con pulsaciones cortas; nunca Escape, Windows ni atajos del sistema. **F10** la detiene en cualquier momento.
+- Funciona mejor con sitios fáciles de reconocer. En escenas muy parecidas o con mucho movimiento puede no acertar.
+- Lo mismo que con cualquier macro: revisa las normas del juego antes de usarlo en partidas online.
 
 ### Grabar y repetir en una sola pantalla
 
@@ -261,7 +305,9 @@ En Windows la app trabaja en píxeles físicos (es consciente del escalado por m
 | Servidor y API | **Python 3.10+**, **Django 5.2 / 6** (API JSON propia, sin frameworks extra), **SQLite** | Guarda rutinas, ajustes e historial |
 | Servidor web | **waitress** + **whitenoise** | Sirve la interfaz y la API solo en `127.0.0.1` |
 | Motor | **pynput** (captura y reproducción global de ratón y teclado), **screeninfo** (monitores) | Grabar y repetir en Windows y X11 |
-| Modo juegos | **Raw Input** y **SendInput** de Win32 (vía `ctypes`), **XTest** en Linux, temporizador de 1 ms | Teclas mantenidas y cámara con tiempo exacto |
+| Modo juegos | **Raw Input** y **SendInput** de Win32 (vía `ctypes`); en Linux **uinput** (con **XTest** de reserva) y **XInput2 Raw**; temporizador de 1 ms | Teclas mantenidas y cámara con tiempo exacto |
+| Vídeo | **mss** (captura) y **Pillow** (JPEG), en dos hilos | Vídeo ligero sincronizado con los pasos |
+| IA (opcional) | **Claude Code** sin interfaz (`claude -p` con salida JSON) y la API de **Gemini** | Volver al punto de inicio antes de repetir |
 | Empaquetado | **PyInstaller**, **Inno Setup** (`.exe`), `dpkg-deb` (`.deb`) | Instaladores sin dependencias |
 | Automatización | **GitHub Actions** | Prueba, compila y publica los instaladores en Releases |
 | Pruebas | **pytest** (con `xvfb` en Linux) | Compilador de pasos, reproductor, atajos, monitores |
@@ -271,6 +317,8 @@ En Windows la app trabaja en píxeles físicos (es consciente del escalado por m
 1. **Grabar:** el motor escucha el ratón y el teclado de todo el sistema y guarda cada acción con su instante y el monitor donde ocurrió.
 2. **Compilar:** esos eventos se convierten en pasos legibles: los clics y movimientos se agrupan, las letras seguidas se vuelven «Escribir texto» y las combinaciones, «Atajo de teclado». En modo juegos se conservan las pulsaciones y sueltas tal cual, con la cámara en tramos de 8 ms.
 3. **Reproducir:** el reproductor recorre los pasos con un horario fijo, ajusta cada posición a los monitores actuales y se puede detener en cualquier momento con F10.
+4. **Vídeo:** un hilo captura la pantalla a ritmo fijo y otro la comprime en JPEG; cada imagen guarda el mismo reloj que los pasos, la posición del cursor y lo que estaba pulsado. Todo va a un único archivo, con un límite de 1,5 GB y 1 hora.
+5. **Volver al inicio:** el motor de IA recibe la captura del punto de inicio y la actual y responde con pocas acciones (teclas con su duración y giro de cámara), que Rutinas comprueba y limita antes de hacerlas. Se repite hasta que coinciden.
 
 ## Para desarrolladores
 

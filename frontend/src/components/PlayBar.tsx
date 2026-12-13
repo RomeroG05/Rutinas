@@ -33,7 +33,9 @@ export function PlayBar({ status, stopKey, onStop }: { status: EngineStatus; sto
             ? "Cambia a la ventana donde debe empezar la rutina."
             : p.phase === "pause"
               ? `Pausa antes de la vuelta ${iteration}`
-              : `Vuelta ${iteration}${repeat === 0 ? " · sin fin" : ` de ${repeat}`} · paso ${idx} de ${total}`}
+              : p.phase === "realign" && p.realign
+                ? `Volviendo al punto de inicio con ${p.realign.provider} · intento ${p.realign.attempt} de ${p.realign.max} · ${p.realign.message}`
+                : `Vuelta ${iteration}${repeat === 0 ? " · sin fin" : ` de ${repeat}`} · paso ${idx} de ${total}`}
         </div>
       </div>
       <div className="progress" aria-hidden="true">

@@ -15,8 +15,10 @@ from rutinas_project.version import __version__
 
 from engine.hotkeys import HotkeyError, parse_hotkey
 
+from . import media
 from .models import AppSettings, Routine, RunLog
 from .runtime import EngineBusy, EngineUnavailable, runtime
+from .secrets import secret_store
 from .validation import ValidationError, clean_options, clean_steps
 
 
@@ -110,6 +112,26 @@ def app_settings(request):
         obj.abort_play_key = abort
         obj.countdown = max(0, min(countdown, 30))
         obj.sounds = bool(data.get("sounds", obj.sounds))
+        quality = data.get("video_quality", obj.video_quality)
+        if quality not in ("off", "low", "medium", "high"):
+            raise ValidationError("Calidad de vídeo no válida.")
+        obj.video_quality = quality
+        provider = data.get("ai_provider", obj.ai_provider)
+        if provider not in ("claude", "gemini"):
+            raise ValidationError("Motor de IA no válido.")
+        obj.ai_provider = provider
+        for field in ("claude_model", "gemini_model"):
+            value = str(data.get(field, getattr(obj, field)) or "").strip()[:60]
+            if value and not all(c.isalnum() or c in "-._:@/" for c in value):
+                raise ValidationError("El nombre del modelo solo puede tener letras, números y - . _")
+            setattr(obj, field, value)
+        if not obj.gemini_model:
+            obj.gemini_model = "gemini-2.5-flash"
+        try:
+            obj.ai_max_attempts = max(1, min(int(data.get("ai_max_attempts", obj.ai_max_attempts)), 30))
+            obj.ai_timeout = max(20, min(int(data.get("ai_timeout", obj.ai_timeout)), 900))
+        except (TypeError, ValueError):
+            raise ValidationError("Los intentos y el tiempo de la IA deben ser números.")
         obj.save()
         runtime.reload_hotkeys()
     return JsonResponse(obj.as_dict())
@@ -146,7 +168,9 @@ def routine_detail(request, pk: int):
     if request.method == "DELETE":
         if runtime.mode == "play" and runtime.routine_id == r.id:
             raise EngineBusy("No se puede borrar mientras se reproduce.")
+        rid = r.id
         r.delete()
+        media.delete_routine_media(rid)
         return JsonResponse({"ok": True})
     data = _body(request)
     if "name" in data:
@@ -172,6 +196,7 @@ def routine_duplicate(request, pk: int):
         name=f"{r.name} (copia)"[:120], description=r.description, steps=r.steps,
         screens=r.screens, platform=r.platform, options=r.options,
     )
+    media.copy_media(r.id, copy.id)
     return JsonResponse(copy.detail(), status=201)
 
 
@@ -214,6 +239,133 @@ def runs(request):
     if routine_id:
         qs = qs.filter(routine_id=routine_id)
     return JsonResponse({"runs": [x.as_dict() for x in qs[:100]]})
+
+
+# -- vídeo de la grabación -------------------------------------------------------
+
+@api
+@require_http_methods(["GET", "DELETE"])
+def routine_media(request, pk: int):
+    """GET: índice del vídeo (tiempos, cursor y teclas por fotograma). DELETE: borra el vídeo."""
+    r = Routine.objects.get(pk=pk)
+    if request.method == "DELETE":
+        media.delete_routine_media(r.id, keep_anchor=True)
+        return JsonResponse({"ok": True, "media": media.info(r.id)})
+    idx = media.store(r.id).index()
+    if not idx:
+        return JsonResponse({"error": "Esta rutina no tiene vídeo."}, status=404)
+    frames = idx["frames"]
+    return JsonResponse({
+        "region": idx["region"], "width": idx["width"], "height": idx["height"], "fps": idx["fps"],
+        "bytes": idx.get("bytes", 0), "truncated": idx.get("truncated", False),
+        # Solo lo que necesita el reproductor: tiempo, cursor, teclas y botones.
+        "t": [f[0] for f in frames], "x": [f[3] for f in frames], "y": [f[4] for f in frames],
+        "keys": [f[5] for f in frames], "buttons": [f[6] for f in frames],
+    })
+
+
+def _jpeg(data: bytes | None, immutable: bool = True) -> HttpResponse:
+    if data is None:
+        return JsonResponse({"error": "No existe."}, status=404)
+    resp = HttpResponse(data, content_type="image/jpeg")
+    # Cada fotograma no cambia nunca: el navegador puede guardarlo y el vídeo va fluido.
+    resp["Cache-Control"] = "private, max-age=31536000, immutable" if immutable else "no-store"
+    return resp
+
+
+def _same_origin(request) -> bool:
+    """Las capturas son privadas: ninguna otra web puede incrustarlas con <img>."""
+    return request.headers.get("Sec-Fetch-Site", "same-origin") in ("same-origin", "none")
+
+
+@require_http_methods(["GET"])
+def routine_frame(request, pk: int, n: int):
+    if not _same_origin(request):
+        return JsonResponse({"error": "Prohibido."}, status=403)
+    return _jpeg(media.store(pk).frame(n))
+
+
+@require_http_methods(["GET"])
+def routine_anchor(request, pk: int):
+    if not _same_origin(request):
+        return JsonResponse({"error": "Prohibido."}, status=403)
+    return _jpeg(media.store(pk).anchor(), immutable=False)
+
+
+@api
+@require_http_methods(["GET", "DELETE"])
+def media_usage(request):
+    """GET: espacio que ocupan los vídeos. DELETE: borra todos los vídeos (no las rutinas)."""
+    if request.method == "DELETE":
+        if runtime.state != "idle":
+            raise EngineBusy("Espera a que termine la grabación o reproducción.")
+        for r in Routine.objects.only("id"):
+            media.delete_routine_media(r.id, keep_anchor=True)
+    return JsonResponse(media.usage())
+
+
+# -- IA: retorno automático al punto de inicio ----------------------------------
+
+KEY_NAMES = {"gemini": "gemini_api_key", "anthropic": "anthropic_api_key"}
+
+
+def _providers():
+    from engine.ai import make_provider
+
+    s = AppSettings.load()
+    return [make_provider(pid, claude_model=s.claude_model, gemini_model=s.gemini_model, secrets=secret_store())
+            for pid in ("claude", "gemini")]
+
+
+@api
+@require_http_methods(["GET"])
+def ai_status(request):
+    """Estado de vinculación de cada motor. Comprueba en paralelo (la CLI tarda ~1 s)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    providers = _providers()
+    with ThreadPoolExecutor(max_workers=len(providers)) as pool:
+        statuses = list(pool.map(lambda p: p.status().as_dict(), providers))
+    store = secret_store()
+    return JsonResponse({
+        "providers": statuses,
+        "keys": {name: store.describe(key) for name, key in KEY_NAMES.items()},
+        "default": AppSettings.load().ai_provider,
+    })
+
+
+@api
+@require_http_methods(["PUT", "DELETE"])
+def ai_key(request, name: str):
+    """Guarda o borra una clave de API. La clave nunca se devuelve."""
+    key = KEY_NAMES.get(name)
+    if not key:
+        raise ValidationError("Clave desconocida.")
+    store = secret_store()
+    if request.method == "DELETE":
+        store.delete(key)
+        return JsonResponse(store.describe(key))
+    value = str(_body(request).get("value", "")).strip()
+    if len(value) < 20 or len(value) > 400 or any(c.isspace() for c in value):
+        raise ValidationError("Esa clave no parece válida: pégala completa, sin espacios.")
+    store.set(key, value)
+    return JsonResponse(store.describe(key))
+
+
+@api
+@require_http_methods(["POST"])
+def ai_test(request):
+    """Prueba real del motor elegido (puede gastar una llamada mínima)."""
+    from engine.ai import ProviderError
+
+    pid = _body(request).get("provider")
+    provider = next((p for p in _providers() if p.id == pid), None)
+    if provider is None:
+        raise ValidationError("Motor de IA no válido.")
+    try:
+        return JsonResponse({"ok": True, "message": provider.test()})
+    except ProviderError as exc:
+        return JsonResponse({"ok": False, "message": str(exc)})
 
 
 # -- motor -----------------------------------------------------------------------

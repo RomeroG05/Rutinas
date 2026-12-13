@@ -1,4 +1,18 @@
-import type { AppSettings, EngineStatus, PlayOptions, Routine, RoutineSummary, Run, Step, SystemInfo } from "./types";
+import type {
+  AiProviderId,
+  AiStatus,
+  AppSettings,
+  EngineStatus,
+  MediaIndex,
+  PlayOptions,
+  Routine,
+  RoutineMedia,
+  RoutineSummary,
+  Run,
+  SecretInfo,
+  Step,
+  SystemInfo,
+} from "./types";
 
 export class ApiError extends Error {
   status: number;
@@ -52,5 +66,21 @@ export const api = {
   play: (id: number, options: PlayOptions) => post<EngineStatus>(`routines/${id}/play`, { options, save_options: true }),
   stopPlayback: () => post<EngineStatus>("play/stop"),
   shutdown: () => post<{ ok: true }>("shutdown"),
+
+  // Vídeo de la grabación
+  media: (id: number) => request<MediaIndex>(`routines/${id}/media`),
+  frameUrl: (id: number, n: number) => `/api/routines/${id}/media/frames/${n}.jpg`,
+  anchorUrl: (id: number) => `/api/routines/${id}/media/anchor.jpg`,
+  deleteMedia: (id: number) =>
+    request<{ ok: true; media: RoutineMedia }>(`routines/${id}/media`, { method: "DELETE" }),
+  mediaUsage: () => request<{ bytes: number; videos: number }>("media"),
+  deleteAllMedia: () => request<{ bytes: number; videos: number }>("media", { method: "DELETE" }),
+
+  // IA: retorno al punto de inicio
+  aiStatus: () => request<AiStatus>("ai/status"),
+  saveAiKey: (name: "gemini" | "anthropic", value: string) =>
+    request<SecretInfo>(`ai/keys/${name}`, { method: "PUT", body: JSON.stringify({ value }) }),
+  deleteAiKey: (name: "gemini" | "anthropic") => request<SecretInfo>(`ai/keys/${name}`, { method: "DELETE" }),
+  aiTest: (provider: AiProviderId) => post<{ ok: boolean; message: string }>("ai/test", { provider }),
   pauseHotkeys: (seconds: number) => post<{ ok: true }>("hotkeys/pause", { seconds }),
 };

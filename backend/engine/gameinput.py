@@ -7,8 +7,9 @@ ratón, así que no sirve guardar posiciones de pantalla:
   aunque el cursor esté bloqueado o escondido.
 - Reproducción (Windows): SendInput con movimientos relativos y teclas por
   código de exploración (scan code), que es lo que leen DirectInput y Raw Input.
-- Linux (X11): el movimiento relativo se calcula desde las posiciones y se
-  reproduce con XTest (movimiento relativo).
+- Grabación (Linux, X11): XInput2 «raw motion» (engine/linux_rawmouse.py).
+- Reproducción (Linux): teclado y ratón virtuales del núcleo (uinput) o, si no
+  hay permiso, XTest sincronizado (engine/linux_input.py).
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ import threading
 import time
 from typing import Callable
 
-from .platform_utils import IS_WINDOWS
+from .platform_utils import IS_LINUX, IS_WINDOWS
 
 log = logging.getLogger("engine")
 
@@ -204,6 +205,17 @@ class RawMouseCapture:
             self._thread.join(1.0)
 
 
+def raw_mouse_capture(on_delta: Callable[[int, int], None]):
+    """Captura del ratón físico en relativo para este sistema (o None)."""
+    if IS_WINDOWS:
+        return RawMouseCapture(on_delta)
+    if IS_LINUX:
+        from .linux_rawmouse import XIRawMouseCapture
+
+        return XIRawMouseCapture(on_delta)
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Reproducción
 # ---------------------------------------------------------------------------
@@ -228,11 +240,35 @@ def _vk_for(kd: dict) -> int | None:
 
 
 class GameOutput:
-    """Envía pulsaciones y movimientos relativos como los produce el hardware."""
+    """Envía pulsaciones y movimientos relativos como los produce el hardware.
 
-    def __init__(self, keyboard_controller=None):
-        self.kb = keyboard_controller  # respaldo (pynput) para Linux o teclas sin código
+    Windows: SendInput por código de exploración. Linux: uinput o XTest
+    (LinuxInput). pynput queda solo como último respaldo.
+    """
+
+    def __init__(self, keyboard_controller=None, mouse_controller=None, linux=None):
+        self.kb = keyboard_controller  # respaldo (pynput) para teclas sin código
+        self.mouse = mouse_controller
         self._display = None
+        self.linux = linux
+        if self.linux is None and IS_LINUX:
+            try:
+                from .linux_input import LinuxInput
+
+                self.linux = LinuxInput()
+            except Exception as exc:  # pragma: no cover - depende del sistema
+                log.warning("Entrada de bajo nivel de Linux no disponible: %s", exc)
+
+    @property
+    def backend(self) -> str:
+        if IS_WINDOWS:
+            return "sendinput"
+        return getattr(self.linux, "backend", "pynput")
+
+    @property
+    def has_keycodes(self) -> bool:
+        """True si las teclas se envían por código físico (no por keysym de pynput)."""
+        return IS_WINDOWS or self.backend in ("uinput", "xtest")
 
     # -- teclado --------------------------------------------------------------
     def key(self, kd: dict, down: bool, fallback_key=None) -> None:
@@ -246,8 +282,29 @@ class GameOutput:
                         flags |= KEYEVENTF_EXTENDEDKEY
                     _send(INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(vk, sc & 0xFF, flags, 0, 0))))
                     return
+        elif self.linux is not None and self.linux.key(kd, down):
+            return
+        if fallback_key is None and self.kb is not None:
+            from .keys import dict_to_key
+
+            fallback_key = dict_to_key(kd)
         if self.kb is not None and fallback_key is not None:
             (self.kb.press if down else self.kb.release)(fallback_key)
+
+    def button(self, name: str, down: bool) -> None:
+        if self.linux is not None and self.linux.button(name, down):
+            return
+        if self.mouse is not None:
+            from pynput.mouse import Button
+
+            btn = getattr(Button, name or "left", Button.left)
+            (self.mouse.press if down else self.mouse.release)(btn)
+
+    def wheel(self, dx: int, dy: int) -> None:
+        if self.linux is not None and self.linux.wheel(dx, dy):
+            return
+        if self.mouse is not None:
+            self.mouse.scroll(int(dx), int(dy))
 
     # -- ratón ---------------------------------------------------------------
     def move_relative(self, dx: int, dy: int) -> None:
@@ -255,6 +312,8 @@ class GameOutput:
             return
         if IS_WINDOWS:
             _send(INPUT(type=INPUT_MOUSE, u=_INPUTUNION(mi=MOUSEINPUT(int(dx), int(dy), 0, MOUSEEVENTF_MOVE, 0, 0))))
+            return
+        if self.linux is not None and self.linux.move_relative(dx, dy):
             return
         try:
             from Xlib import X
@@ -269,6 +328,12 @@ class GameOutput:
             log.warning("No se pudo mover el ratón en relativo: %s", exc)
 
     def close(self):
+        if self.linux is not None:
+            try:
+                self.linux.close()
+            except Exception:
+                pass
+            self.linux = None
         if self._display is not None:
             try:
                 self._display.close()

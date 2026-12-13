@@ -8,12 +8,13 @@ import subprocess
 import threading
 import time
 import webbrowser
+from dataclasses import dataclass, field
 from typing import Callable
 
 from .hotkeys import ComboTracker, Hotkey
 from .gameinput import GameOutput, precise_timer
 from .keys import dict_to_key, key_id, key_to_dict
-from .platform_utils import IS_WINDOWS
+from .platform_utils import IS_LINUX, IS_WINDOWS
 from .screens import PointMapper, get_monitors
 
 log = logging.getLogger("engine")
@@ -35,6 +36,10 @@ DEFAULT_OPTIONS = {
     "coords": "auto",
     "moves": True,
     "pause_between": 1.0,  # s entre repeticiones
+    # Retorno automático al punto de inicio con IA (modo juegos)
+    "ai_return": False,
+    "ai_each": False,      # antes de cada vuelta (si no, solo antes de la primera)
+    "ai_provider": "claude",
 }
 
 
@@ -65,12 +70,31 @@ def normalize_options(raw: dict | None) -> dict:
     if o["monitor"] in (None, ""):
         o["monitor"] = "auto"
     o["only"] = bool(o["only"]) and o["monitor"] != "auto"
+    o["ai_return"] = bool(o["ai_return"])
+    o["ai_each"] = bool(o["ai_each"])
+    if o["ai_provider"] not in ("claude", "gemini"):
+        o["ai_provider"] = "claude"
     return o
+
+
+@dataclass
+class RealignPlan:
+    """Todo lo que necesita el retorno con IA, ya resuelto (sin Django)."""
+    provider: object                  # engine.ai.VisionAgentProvider
+    anchor: bytes                     # captura de referencia (JPEG)
+    region: tuple[int, int, int, int]  # zona de la pantalla a comparar
+    each: bool = False
+    max_attempts: int = 8
+    timeout: float = 120.0
+    allowed_keys: list[str] = field(default_factory=list)
+    look_hint: str = ""
 
 
 class Player:
     def __init__(self, steps: list[dict], screens: list[dict], options: dict, abort_key: Hotkey | None,
-                 on_progress: Callable[[dict], None]):
+                 on_progress: Callable[[dict], None], realign: RealignPlan | None = None):
+        self.realign = realign
+        self.notes: list[str] = []  # avisos para el resultado (p. ej. el retorno con IA no lo logró)
         self.steps = steps
         self.screens = screens
         self.opt = normalize_options(options)
@@ -159,6 +183,13 @@ class Player:
                 pass
         if hasattr(self, "_game_keys"):
             self._game_keys.clear()
+        for name in list(getattr(self, "_game_buttons", ())):
+            try:
+                self.out.button(name, False)
+            except Exception:
+                pass
+        if hasattr(self, "_game_buttons"):
+            self._game_buttons.clear()
 
     # -- ejecución --------------------------------------------------------
     def run(self) -> tuple[str, str | None]:
@@ -168,8 +199,9 @@ class Player:
         self.kb = keyboard.Controller()
         self.mouse = mouse.Controller()
         self.Button = mouse.Button
-        self.out = GameOutput(self.kb)
+        self.out = GameOutput(self.kb, self.mouse)
         self._game_keys: dict[str, tuple] = {}
+        self._game_buttons: set[str] = set()
         current = get_monitors()
         self.only = self.opt["only"] and isinstance(self.opt["monitor"], int) and self.opt["monitor"] < len(current)
         # «Solo esta pantalla»: cada paso va a su monitor equivalente y se omiten los que
@@ -192,6 +224,8 @@ class Player:
                 if iteration > 1:
                     self.on_progress({"iteration": iteration, "step_index": -1, "phase": "pause"})
                     self._wait(self.opt["pause_between"])
+                if self.realign is not None and (iteration == 1 or self.realign.each):
+                    self._return_to_origin(iteration)
                 self._focus_outside = False
                 clock = time.perf_counter()  # momento en que «debería» ir la rutina
                 for i, step in enumerate(self.steps):
@@ -225,6 +259,34 @@ class Player:
                     self._listener.stop()
                 except Exception:
                     pass
+
+    # -- retorno al punto de inicio con IA ---------------------------------------
+    def _return_to_origin(self, iteration: int) -> None:
+        from .ai.servo import Realigner
+        from .video import grab_jpeg
+
+        plan = self.realign
+        self._release_all()  # nada pulsado mientras la IA mira
+
+        def progress(data: dict):
+            self.on_progress({"iteration": iteration, "step_index": -1, **data})
+
+        result = Realigner(
+            plan.provider, self.out, lambda: grab_jpeg(plan.region, 1280, 80), plan.anchor, plan.allowed_keys,
+            max_attempts=plan.max_attempts, timeout=plan.timeout, cancel=self._abort, on_progress=progress,
+            look_hint=plan.look_hint,
+        ).run()
+        self._release_all()
+        if result.status == "cancelled":
+            raise Aborted()
+        if result.status != "aligned":
+            note = f"Retorno con IA (vuelta {iteration}): {result.message}"
+            log.info(note)
+            if note not in self.notes:
+                self.notes.append(note)
+        progress({"phase": "realign", "realign": {
+            "attempt": result.attempts, "max": plan.max_attempts, "provider": getattr(plan.provider, "label", ""),
+            "state": result.status, "message": result.message[:200]}})
 
     def _on_target(self, p: dict) -> bool:
         return self.mapper._dest_index(int(p.get("m", 0))) == self.opt["monitor"]
@@ -261,18 +323,17 @@ class Player:
         self._game_keys.pop(key_id(kd), None)
 
     def _do_mouse_down(self, s):
-        btn = self._button(s.get("button"))
-        self.mouse.press(btn)
-        self._pressed_buttons.append(btn)
+        name = s.get("button") or "left"
+        self.out.button(name, True)
+        self._game_buttons.add(name)
 
     def _do_mouse_up(self, s):
-        btn = self._button(s.get("button"))
-        self.mouse.release(btn)
-        if btn in self._pressed_buttons:
-            self._pressed_buttons.remove(btn)
+        name = s.get("button") or "left"
+        self.out.button(name, False)
+        self._game_buttons.discard(name)
 
     def _do_wheel(self, s):
-        self.mouse.scroll(int(s.get("dx", 0)), int(s.get("dy", 0)))
+        self.out.wheel(int(s.get("dx", 0)), int(s.get("dy", 0)))
 
     def _do_look(self, s):
         """Mueve la cámara: cada tramo en su momento exacto, en relativo."""
@@ -365,6 +426,20 @@ class Player:
         self._pressed_keys.remove(key_obj)
 
     def _press_combo(self, keys: list):
+        if IS_LINUX and self.out.has_keycodes:
+            # Linux: por código físico (uinput o XTest), sin remapear keysyms con pynput.
+            pressed = []
+            try:
+                for kd in keys:
+                    self.out.key(kd, True)
+                    pressed.append(kd)
+                    self._game_keys[key_id(kd)] = (kd, None)
+                    time.sleep(0.01)
+            finally:
+                for kd in reversed(pressed):
+                    self.out.key(kd, False)
+                    self._game_keys.pop(key_id(kd), None)
+            return
         objs = [k for k in (dict_to_key(kd) for kd in keys) if k is not None]
         for k in objs:
             self.kb.press(k)

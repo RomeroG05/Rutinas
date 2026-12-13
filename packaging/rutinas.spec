@@ -24,6 +24,8 @@ hidden = (
     + collect_submodules("screeninfo")
     + collect_submodules("waitress")
     + collect_submodules("whitenoise")
+    + collect_submodules("mss")  # captura de pantalla para el vídeo y el punto de inicio
+    + ["PIL.Image", "PIL.JpegImagePlugin"]
     + collect_submodules("django.contrib.contenttypes")
 )
 # pynput elige su motor al importarse; se declaran explícitamente porque el

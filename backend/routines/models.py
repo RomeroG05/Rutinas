@@ -45,9 +45,12 @@ class Routine(models.Model):
         }
 
     def detail(self) -> dict:
+        from . import media
+
         data = self.summary()
         data["steps"] = self.steps or []
         data["screens"] = self.screens or []
+        data["media"] = media.info(self.id)
         return data
 
 
@@ -117,6 +120,14 @@ class AppSettings(models.Model):
     record_mode = models.CharField(max_length=10, default="normal")  # normal | game
     countdown = models.PositiveSmallIntegerField(default=3)
     sounds = models.BooleanField(default=True)
+    # Vídeo de la grabación para la vista previa: off | low | medium | high
+    video_quality = models.CharField(max_length=10, default="medium")
+    # Retorno automático con IA
+    ai_provider = models.CharField(max_length=10, default="claude")  # motor por defecto: claude | gemini
+    claude_model = models.CharField(max_length=60, blank=True, default="")  # "" = el de Claude Code
+    gemini_model = models.CharField(max_length=60, default="gemini-2.5-flash")
+    ai_max_attempts = models.PositiveSmallIntegerField(default=8)
+    ai_timeout = models.PositiveSmallIntegerField(default=120)  # s en total
 
     @classmethod
     def load(cls) -> "AppSettings":
@@ -132,6 +143,12 @@ class AppSettings(models.Model):
             "sounds": self.sounds,
             "record_monitor": self.record_monitor,
             "record_mode": self.record_mode,
+            "video_quality": self.video_quality,
+            "ai_provider": self.ai_provider,
+            "claude_model": self.claude_model,
+            "gemini_model": self.gemini_model,
+            "ai_max_attempts": self.ai_max_attempts,
+            "ai_timeout": self.ai_timeout,
             "labels": {
                 "start_record_key": hotkey_label(self.start_record_key) if self.start_record_key else "",
                 "stop_record_key": hotkey_label(self.stop_record_key),
