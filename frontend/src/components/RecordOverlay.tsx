@@ -60,6 +60,9 @@ export function RecordOverlay({
                 Haz tu rutina con normalidad; puedes minimizar esta ventana. Cuando termines pulsa <kbd>{key}</kbd> desde
                 cualquier programa.
               </p>
+              {rec?.monitor != null && (
+                <p className="rec-scope">Solo se graba la pantalla {rec.monitor + 1}.</p>
+              )}
             </>
           )}
         </div>

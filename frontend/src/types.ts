@@ -36,6 +36,7 @@ export type PlayOptions = {
   repeat: number; // 0 = sin fin
   speed: number;
   monitor: "auto" | number;
+  only: boolean; // con un monitor elegido: omitir los pasos de los demás
   coords: "auto" | "smart" | "proportional" | "absolute";
   moves: boolean;
   pause_between: number;
@@ -65,6 +66,7 @@ export type AppSettings = {
   stop_record_key: string;
   abort_play_key: string;
   countdown: number;
+  sounds: boolean;
   hotkey_choices: string[];
 };
 
@@ -77,6 +79,8 @@ export type SystemInfo = {
   warnings: Warning[];
   monitors: Monitor[];
   settings: AppSettings;
+  version: string;
+  installed: boolean;
 };
 
 export type EngineResult = {
@@ -93,7 +97,7 @@ export type EngineStatus = {
   mode: "record" | "play" | null;
   countdown: number;
   last_result: EngineResult | null;
-  record?: { name: string; events: number; elapsed: number };
+  record?: { name: string; events: number; elapsed: number; monitor: number | null };
   play?: {
     routine_id: number;
     routine_name: string;

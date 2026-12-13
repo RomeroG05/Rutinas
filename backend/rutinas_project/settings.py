@@ -1,11 +1,26 @@
 """Configuración de Django para Rutinas (app local, solo escucha en 127.0.0.1)."""
 import os
 import secrets
+import sys
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = BASE_DIR.parent
-DATA_DIR = Path(os.environ.get("RUTINAS_DATA_DIR", PROJECT_ROOT / "data"))
+FROZEN = getattr(sys, "frozen", False)  # True dentro del ejecutable instalado
+
+
+def _default_data_dir() -> Path:
+    """Desde el código: ./data. Instalada: la carpeta de datos del usuario."""
+    if not FROZEN:
+        return PROJECT_ROOT / "data"
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        return base / "Rutinas"
+    base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    return base / "rutinas"
+
+
+DATA_DIR = Path(os.environ.get("RUTINAS_DATA_DIR") or _default_data_dir())
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 

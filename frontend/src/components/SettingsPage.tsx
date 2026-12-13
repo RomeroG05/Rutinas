@@ -95,6 +95,14 @@ export function SettingsPage({
                 <span className="hint">segundos, al grabar y al reproducir</span>
               </span>
             </div>
+            <label className="switch">
+              <input type="checkbox" checked={form.sounds} onChange={(e) => save({ sounds: e.target.checked })} />
+              <span className="track" aria-hidden="true" />
+              <span>
+                <strong style={{ display: "block", fontSize: "var(--fs-md)" }}>Sonido al empezar y al terminar de grabar</strong>
+                <span className="hint">Un aviso corto te confirma que la grabación ha empezado y que ha terminado, aunque no veas esta ventana.</span>
+              </span>
+            </label>
           </div>
         </section>
         <section className="panel">
@@ -111,8 +119,11 @@ export function SettingsPage({
               <dd>{system.engine_ready ? "Activo" : "No disponible"}</dd>
               <dt>Monitores</dt>
               <dd>{system.monitors.length}</dd>
-              <dt>Python</dt>
-              <dd>{system.python}</dd>
+              <dt>Versión de Rutinas</dt>
+              <dd>
+                {system.version}
+                {system.installed ? " · instalada" : " · desde el código"}
+              </dd>
             </dl>
           </div>
         </section>

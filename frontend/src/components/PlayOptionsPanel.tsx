@@ -162,16 +162,39 @@ export function PlayOptionsPanel({
             id={`${id}m`}
             className="select"
             value={String(options.monitor)}
-            onChange={(e) => set({ monitor: e.target.value === "auto" ? "auto" : Number(e.target.value) })}
+            onChange={(e) =>
+              set(
+                e.target.value === "auto"
+                  ? { monitor: "auto", only: false }
+                  : { monitor: Number(e.target.value), only: options.monitor === "auto" ? true : !!options.only },
+              )
+            }
           >
-            <option value="auto">La misma en la que se grabó cada paso</option>
+            <option value="auto">Todas: cada paso en la pantalla donde se grabó</option>
             {monitors.map((m) => (
               <option key={m.index} value={m.index}>
-                Todo en el monitor {m.index + 1}
+                Solo la pantalla {m.index + 1}
                 {m.primary ? " (principal)" : ""} · {m.width}×{m.height}
               </option>
             ))}
           </select>
+          {options.monitor !== "auto" && (
+            <div className="segmented seg-stack" role="group" aria-label="Pasos de otras pantallas">
+              <button aria-pressed={!!options.only} onClick={() => set({ only: true })}>
+                Omitir lo que pasó en otras pantallas
+              </button>
+              <button aria-pressed={!options.only} onClick={() => set({ only: false })}>
+                Traer todo a esta pantalla
+              </button>
+            </div>
+          )}
+          <span className="hint">
+            {options.monitor === "auto"
+              ? "Usa las mismas pantallas que al grabar."
+              : options.only
+                ? `Solo se repiten los pasos de la pantalla ${options.monitor + 1}; los clics de otras pantallas, y lo que se escribió tras ellos, se saltan.`
+                : `Todos los pasos se hacen en la pantalla ${options.monitor + 1}, aunque se grabaran en otra.`}
+          </span>
         </div>
 
         <div className="field">

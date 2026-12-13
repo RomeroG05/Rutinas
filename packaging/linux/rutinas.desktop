@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Rutinas
+GenericName=Grabador de rutinas
+Comment=Graba lo que haces en el PC y repítelo con un clic
+Exec=/opt/rutinas/rutinas
+Icon=rutinas
+Terminal=false
+Categories=Utility;
+Keywords=macro;automatizar;grabar;repetir;rutina;
+StartupNotify=false

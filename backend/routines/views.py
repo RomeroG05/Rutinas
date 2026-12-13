@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import threading
 from functools import wraps
 
 from django.conf import settings
@@ -9,6 +11,7 @@ from django.views.decorators.http import require_http_methods
 
 from engine.platform_utils import platform_key, system_info
 from engine.screens import get_monitors
+from rutinas_project.version import __version__
 
 from .models import HOTKEY_CHOICES, AppSettings, Routine, RunLog
 from .runtime import EngineBusy, EngineUnavailable, runtime
@@ -63,6 +66,8 @@ def system(request):
     info = system_info()
     info["monitors"] = get_monitors()
     info["settings"] = AppSettings.load().as_dict()
+    info["version"] = __version__
+    info["installed"] = bool(getattr(settings, "FROZEN", False))
     return JsonResponse(info)
 
 
@@ -91,6 +96,7 @@ def app_settings(request):
         obj.stop_record_key = stop_key
         obj.abort_play_key = abort_key
         obj.countdown = max(0, min(countdown, 30))
+        obj.sounds = bool(data.get("sounds", obj.sounds))
         obj.save()
     return JsonResponse(obj.as_dict())
 
@@ -202,7 +208,12 @@ def runs(request):
 @require_http_methods(["POST"])
 def record_start(request):
     data = _body(request)
-    runtime.start_recording(str(data.get("name", "")), data.get("countdown"))
+    monitor = data.get("monitor")
+    try:
+        monitor = None if monitor in (None, "", "all") else int(monitor)
+    except (TypeError, ValueError):
+        raise ValidationError("Monitor no válido.")
+    runtime.start_recording(str(data.get("name", "")), data.get("countdown"), monitor)
     return JsonResponse(runtime.status())
 
 
@@ -238,3 +249,13 @@ def play(request, pk: int):
 def play_stop(request):
     runtime.stop_playback()
     return JsonResponse(runtime.status())
+
+
+@api
+@require_http_methods(["POST"])
+def shutdown(request):
+    """Cierra Rutinas por completo (detiene antes cualquier grabación o reproducción)."""
+    runtime.stop_playback()
+    runtime.cancel_recording()
+    threading.Timer(0.8, lambda: os._exit(0)).start()
+    return JsonResponse({"ok": True})

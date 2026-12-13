@@ -15,7 +15,9 @@ export function StepList({
   onOpen,
   currentIndex,
   isPlaying,
+  trim = null,
 }: {
+  trim?: { start: number; end: number } | null;
   steps: Step[];
   onChange: (s: Step[]) => void;
   hover: string | null;
@@ -85,6 +87,7 @@ export function StepList({
         data-open={isOpen}
         data-hover={hover === s.id}
         data-current={i === currentIndex}
+        data-trimmed={!!trim && (i < trim.start || i > trim.end)}
         data-dim={isPlaying && currentIndex > -1 && i !== currentIndex}
         onMouseEnter={() => onHover(s.id)}
         onMouseLeave={() => onHover(null)}

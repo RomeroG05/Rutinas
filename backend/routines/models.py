@@ -101,6 +101,7 @@ class AppSettings(models.Model):
     stop_record_key = models.CharField(max_length=20, default="f9")
     abort_play_key = models.CharField(max_length=20, default="f10")
     countdown = models.PositiveSmallIntegerField(default=3)
+    sounds = models.BooleanField(default=True)
 
     @classmethod
     def load(cls) -> "AppSettings":
@@ -112,5 +113,6 @@ class AppSettings(models.Model):
             "stop_record_key": self.stop_record_key,
             "abort_play_key": self.abort_play_key,
             "countdown": self.countdown,
+            "sounds": self.sounds,
             "hotkey_choices": HOTKEY_CHOICES,
         }

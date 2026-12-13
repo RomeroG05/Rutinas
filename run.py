@@ -1,19 +1,35 @@
-"""Inicia Rutinas: prepara la base de datos, arranca el servidor local y abre el navegador."""
+"""Inicia Rutinas: prepara la base de datos, arranca el servidor local y abre el navegador.
+
+Es también el punto de entrada del ejecutable instalado (PyInstaller).
+Opciones: --no-browser  no abre el navegador al arrancar.
+"""
 import os
 import socket
 import sys
 import threading
-import time
 import urllib.request
 import webbrowser
 from pathlib import Path
 
+FROZEN = getattr(sys, "frozen", False)
 ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT / "backend"))
+if not FROZEN:
+    sys.path.insert(0, str(ROOT / "backend"))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "rutinas_project.settings")
 
 HOST = "127.0.0.1"
 PREFERRED_PORT = int(os.environ.get("RUTINAS_PORT", "8765"))
+
+
+def _fix_streams():
+    """Sin consola (ejecutable de Windows) sys.stdout es None: se escribe en un registro."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    from rutinas_project.settings import DATA_DIR
+
+    log = open(DATA_DIR / "rutinas.log", "a", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stdout or log
+    sys.stderr = sys.stderr or log
 
 
 def already_running(port: int) -> bool:
@@ -36,15 +52,18 @@ def free_port(start: int) -> int:
 
 
 def main():
+    open_browser = "--no-browser" not in sys.argv and os.environ.get("RUTINAS_NO_BROWSER") != "1"
+
+    # Si ya está abierta, solo se muestra (una sola copia a la vez).
     if already_running(PREFERRED_PORT):
-        url = f"http://{HOST}:{PREFERRED_PORT}/"
-        print(f"Rutinas ya está abierta. Abriendo {url}")
-        webbrowser.open(url)
+        if open_browser:
+            webbrowser.open(f"http://{HOST}:{PREFERRED_PORT}/")
         return
 
     from engine.platform_utils import enable_dpi_awareness
 
     enable_dpi_awareness()
+    _fix_streams()
 
     import django
     from django.core.management import call_command
@@ -57,15 +76,14 @@ def main():
 
     port = free_port(PREFERRED_PORT)
     url = f"http://{HOST}:{port}/"
-    if "--no-browser" not in sys.argv and os.environ.get("RUTINAS_NO_BROWSER") != "1":
+    if open_browser:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
 
     print("=" * 60)
     print("  Rutinas está funcionando")
     print(f"  Abre en tu navegador: {url}")
-    print("  No cierres esta ventana mientras uses la aplicación.")
-    print("  Para salir: cierra esta ventana o pulsa Ctrl+C.")
-    print("=" * 60)
+    print("  Para salir usa «Cerrar Rutinas» en la aplicación o pulsa Ctrl+C.")
+    print("=" * 60, flush=True)
     try:
         serve(application, host=HOST, port=port, threads=8, ident="Rutinas")
     except KeyboardInterrupt:

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clock } from "../format";
 import { LANES, placeSteps, stepDuration, stepTitle } from "../steps";
 import type { EngineStatus, Step } from "../types";
+import type { Trim } from "./TrimBar";
 
 const TICKS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800];
 
@@ -13,7 +14,9 @@ export function Timeline({
   onHover,
   onPick,
   playing,
+  trim = null,
 }: {
+  trim?: Trim | null;
   steps: Step[];
   speed: number;
   hover: string | null;
@@ -44,6 +47,11 @@ export function Timeline({
   const play = playing?.play;
   const active = playing?.state === "playing" && play?.phase === "step";
   const currentIndex = active ? (play?.step_index ?? -1) : -1;
+
+  // Recorte: zonas que se quitarán, sombreadas en el rollo.
+  const cut = (i: number) => (i >= placed.length ? total : placed[i].start - (placed[i].step.delay || 0) / speed);
+  const cutStart = trim ? cut(trim.start) * scale : 0;
+  const cutEnd = trim ? cut(trim.end + 1) * scale : 0;
 
   // Barra lectora: avanza suavemente entre las actualizaciones del servidor.
   useEffect(() => {
@@ -111,6 +119,7 @@ export function Timeline({
                         data-hover={hover === p.step.id}
                         data-current={p.index === currentIndex}
                         data-done={currentIndex > -1 && p.index < currentIndex}
+                        data-trimmed={!!trim && (p.index < trim.start || p.index > trim.end)}
                         style={{ left: p.start * scale, width: w }}
                         aria-label={label}
                         tabIndex={isMove ? -1 : 0}
@@ -131,6 +140,14 @@ export function Timeline({
                   })}
               </div>
             ))}
+            {trim && (
+              <>
+                <div className="trim-shade" style={{ left: 0, width: cutStart }} aria-hidden="true" />
+                <div className="trim-shade" style={{ left: cutEnd, width: Math.max(inner - cutEnd, 0) }} aria-hidden="true" />
+                <i className="trim-cut" style={{ left: cutStart }} aria-hidden="true" />
+                <i className="trim-cut" style={{ left: cutEnd }} aria-hidden="true" />
+              </>
+            )}
             <div className="playhead" ref={head} style={{ opacity: 0, left: 0 }} aria-hidden="true" />
           </div>
         </div>

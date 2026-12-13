@@ -1,4 +1,5 @@
-import { Circle, History, Library, MonitorSmartphone, Settings } from "lucide-react";
+import { Circle, History, Library, MonitorSmartphone, Power, Settings } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { Route } from "../hooks";
 
 function Mark() {
@@ -26,11 +27,13 @@ export function Header({
   canRecord,
   onRecord,
   recordHint,
+  onQuit,
 }: {
   route: Route;
   canRecord: boolean;
   onRecord: () => void;
   recordHint: string;
+  onQuit: () => void;
 }) {
   return (
     <header className="topbar">
@@ -52,6 +55,54 @@ export function Header({
         <span className="rec-long">Grabar nueva rutina</span>
         <span className="rec-short">Grabar</span>
       </button>
+      <QuitButton onQuit={onQuit} />
     </header>
+  );
+}
+
+function QuitButton({ onQuit }: { onQuit: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  return (
+    <div className="menu-wrap" ref={ref}>
+      <button
+        className="icon-btn quit-btn"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Cerrar Rutinas"
+        title="Cerrar Rutinas"
+      >
+        <Power size={18} />
+      </button>
+      {open && (
+        <div className="quit-menu" role="dialog" aria-label="Cerrar Rutinas">
+          <p>
+            <strong>¿Cerrar Rutinas?</strong>
+            Tus rutinas quedan guardadas. Para volver, ábrela desde el menú Inicio o el acceso directo.
+          </p>
+          <div className="quit-actions">
+            <button className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>
+              Cancelar
+            </button>
+            <button className="btn btn-rust btn-sm" onClick={onQuit} autoFocus>
+              Cerrar Rutinas
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

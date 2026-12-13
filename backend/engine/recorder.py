@@ -1,6 +1,7 @@
 """Grabación global de ratón y teclado con pynput."""
 from __future__ import annotations
 
+import json
 import logging
 import math
 import threading
@@ -20,10 +21,27 @@ def _injected(args) -> bool:
     return bool(args and args[-1] is True)
 
 
+def _key_id(kd: dict) -> str:
+    return json.dumps(kd, sort_keys=True)
+
+
 class Recorder:
-    def __init__(self, stop_key: dict, on_stop_hotkey: Callable[[], None]):
+    """Graba ratón y teclado.
+
+    area: rectángulo (x, y, ancho, alto) de un monitor para grabar solo en él, o None
+    para grabar en todos. Con un área, los movimientos, clics y desplazamientos de
+    fuera no se graban, y tampoco lo que se teclee después de hacer clic fuera
+    (iría a una ventana de otro monitor) hasta volver a hacer clic dentro.
+    """
+
+    def __init__(self, stop_key: dict, on_stop_hotkey: Callable[[], None],
+                 area: tuple[int, int, int, int] | None = None):
         self.stop_key = stop_key
         self.on_stop_hotkey = on_stop_hotkey
+        self.area = area
+        self._focus_outside = False
+        self._skipped_buttons: set[str] = set()
+        self._recorded_keys: set[str] = set()
         self.events: list[dict] = []
         self._lock = threading.Lock()
         self._t0 = 0.0
@@ -47,9 +65,15 @@ class Recorder:
         with self._lock:
             self.events.append(ev)
 
+    def _inside(self, x, y) -> bool:
+        if self.area is None:
+            return True
+        ax, ay, aw, ah = self.area
+        return ax <= x < ax + aw and ay <= y < ay + ah
+
     # -- callbacks --------------------------------------------------------
     def _on_move(self, x, y, *args):
-        if _injected(args):
+        if _injected(args) or not self._inside(x, y):
             return
         now = time.perf_counter()
         lt, lx, ly = self._last_move
@@ -64,10 +88,19 @@ class Recorder:
         name = getattr(button, "name", "left")
         if name not in ("left", "right", "middle"):
             return
+        if pressed:
+            if not self._inside(x, y):
+                self._focus_outside = True
+                self._skipped_buttons.add(name)
+                return
+            self._focus_outside = False
+        elif name in self._skipped_buttons:
+            self._skipped_buttons.discard(name)
+            return
         self._add({"k": "down" if pressed else "up", "x": int(x), "y": int(y), "b": name})
 
     def _on_scroll(self, x, y, dx, dy, *args):
-        if _injected(args):
+        if _injected(args) or not self._inside(x, y):
             return
         self._add({"k": "scroll", "x": int(x), "y": int(y), "dx": int(dx), "dy": int(dy)})
 
@@ -83,6 +116,9 @@ class Recorder:
                 self._stopping = True
                 threading.Thread(target=self.on_stop_hotkey, daemon=True).start()
             return
+        if self._focus_outside:
+            return
+        self._recorded_keys.add(_key_id(kd))
         self._add({"k": "kdown", "key": kd})
 
     def _on_release(self, key, *args):
@@ -91,6 +127,11 @@ class Recorder:
         kd = key_to_dict(key)
         if kd is None or same_key(kd, self.stop_key):
             return
+        if self.area is not None:
+            kid = _key_id(kd)
+            if kid not in self._recorded_keys:
+                return  # su pulsación no se grabó
+            self._recorded_keys.discard(kid)
         self._add({"k": "kup", "key": kd})
 
     # -- control ----------------------------------------------------------

@@ -45,9 +45,10 @@ export const api = {
   runs: (routineId?: number) =>
     request<{ runs: Run[] }>(`runs${routineId ? `?routine=${routineId}` : ""}`).then((r) => r.runs),
 
-  startRecording: (name: string) => post<EngineStatus>("record/start", { name }),
+  startRecording: (name: string, monitor: number | null) => post<EngineStatus>("record/start", { name, monitor }),
   stopRecording: () => post<EngineStatus>("record/stop"),
   cancelRecording: () => post<EngineStatus>("record/cancel"),
   play: (id: number, options: PlayOptions) => post<EngineStatus>(`routines/${id}/play`, { options, save_options: true }),
   stopPlayback: () => post<EngineStatus>("play/stop"),
+  shutdown: () => post<{ ok: true }>("shutdown"),
 };

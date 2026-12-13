@@ -13,6 +13,7 @@ from engine.platform_utils import platform_key, system_info
 from engine.player import Player, normalize_options
 from engine.recorder import Recorder
 from engine.screens import get_monitors
+from engine import sounds
 
 log = logging.getLogger("engine")
 
@@ -47,6 +48,8 @@ class Runtime:
         self.player: Player | None = None
         self.record_name = ""
         self.record_screens: list[dict] = []
+        self.record_monitor: int | None = None
+        self.sounds = True
         self.routine_id: int | None = None
         self.routine_name = ""
         self.run_id: int | None = None
@@ -93,6 +96,7 @@ class Runtime:
                     "name": self.record_name,
                     "events": self.recorder.count if self.recorder else 0,
                     "elapsed": round(self.recorder.elapsed(), 1) if self.recorder else 0,
+                    "monitor": self.record_monitor,
                 }
             elif self.mode == "play":
                 data["play"] = {
@@ -111,7 +115,7 @@ class Runtime:
         return not self._cancel.wait(seconds)
 
     # -- grabación --------------------------------------------------------
-    def start_recording(self, name: str, countdown: int | None = None):
+    def start_recording(self, name: str, countdown: int | None = None, monitor: int | None = None):
         from .models import AppSettings
 
         self._ensure_ready()
@@ -126,7 +130,13 @@ class Runtime:
             self._cancel.clear()
             self.countdown_until = time.time() + seconds
         stop_key = self._key(settings.stop_record_key)
+        self.sounds = settings.sounds
+        self.record_monitor = monitor
         threading.Thread(target=self._record_thread, args=(seconds, stop_key), daemon=True).start()
+
+    def _sound(self, name: str):
+        if getattr(self, "sounds", True):
+            sounds.play(name)
 
     def _record_thread(self, seconds: int, stop_key: dict):
         if not self._countdown(seconds):
@@ -134,7 +144,14 @@ class Runtime:
             return
         try:
             screens = get_monitors()
-            rec = Recorder(stop_key, on_stop_hotkey=lambda: self.stop_recording(via="hotkey"))
+            area = None
+            mon = self.record_monitor
+            if mon is not None and 0 <= mon < len(screens) and len(screens) > 1:
+                m = screens[mon]
+                area = (m["x"], m["y"], m["width"], m["height"])
+            else:
+                self.record_monitor = None
+            rec = Recorder(stop_key, on_stop_hotkey=lambda: self.stop_recording(via="hotkey"), area=area)
             with self._lock:
                 if self._cancel.is_set():
                     raise RuntimeError("cancelled")
@@ -142,6 +159,7 @@ class Runtime:
                 self.recorder = rec
                 self.state = "recording"
             rec.start()
+            self._sound("start")
         except Exception as exc:
             if str(exc) == "cancelled":
                 self._finish({"kind": "record", "status": "cancelled", "message": "Grabación cancelada."})
@@ -162,6 +180,7 @@ class Runtime:
                 return
             self.state = "saving"
         events = rec.stop(trim_ui_click=(via == "ui"))
+        self._sound("stop")
         _db_thread(self._save_recording)(events)
 
     def cancel_recording(self):
@@ -173,6 +192,7 @@ class Runtime:
             self.recorder = None
         if rec is not None:
             rec.stop()
+            self._sound("stop")
             self._finish({"kind": "record", "status": "cancelled", "message": "Grabación descartada."})
 
     def _save_recording(self, events: list[dict]):
@@ -184,8 +204,13 @@ class Runtime:
                 self._finish({"kind": "record", "status": "empty",
                               "message": "No se grabó ninguna acción. Prueba otra vez y haz algo antes de pulsar la tecla de parada."})
                 return
+            options = {}
+            if self.record_monitor is not None:
+                # Grabada en un solo monitor: por defecto se reproduce solo en él.
+                options = {"monitor": self.record_monitor, "only": True}
             routine = Routine.objects.create(
                 name=self.record_name, steps=steps, screens=self.record_screens, platform=platform_key(),
+                options=options,
             )
             self._finish({"kind": "record", "status": "saved", "routine_id": routine.id,
                           "message": f"«{routine.name}» guardada con {len(steps)} pasos."})

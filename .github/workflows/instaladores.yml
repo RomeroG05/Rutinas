@@ -1,0 +1,149 @@
+# Compila los instaladores de Rutinas para Windows y Linux.
+# - En cada etiqueta vX.Y.Z publica una versión en «Releases» con los archivos.
+# - También se puede lanzar a mano (Actions → Instaladores → Run workflow); entonces
+#   los archivos quedan como «artifacts» de la ejecución.
+name: Instaladores
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows (instalador .exe y portable .zip)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Compilar la interfaz
+        working-directory: frontend
+        run: npm ci && npm run build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements.txt pyinstaller pytest
+      - name: Pruebas
+        working-directory: backend
+        run: python -m pytest -q tests
+
+      - name: Versión
+        shell: bash
+        run: echo "VERSION=$(python -c 'import sys; sys.path.insert(0, "backend"); from rutinas_project.version import __version__; print(__version__)')" >> "$GITHUB_ENV"
+
+      - name: Empaquetar con PyInstaller
+        run: python -m PyInstaller packaging/rutinas.spec --noconfirm --distpath build/dist --workpath build/work
+
+      - name: Comprobar que el ejecutable arranca
+        shell: bash
+        run: |
+          export RUTINAS_DATA_DIR="$RUNNER_TEMP/rutinas-data" RUTINAS_PORT=8790 RUTINAS_NO_BROWSER=1
+          ./build/dist/Rutinas/Rutinas.exe &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8790/api/status && break; sleep 1; done
+          curl -sf http://127.0.0.1:8790/ -o /dev/null
+          curl -sf -X POST -H "X-Rutinas: 1" http://127.0.0.1:8790/api/shutdown
+
+      - name: Crear el instalador (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=$env:VERSION" packaging\windows\rutinas.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path build\dist\Rutinas -DestinationPath "build\installer\Rutinas-$env:VERSION-windows-portable.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rutinas-windows
+          path: build/installer/*
+
+  linux:
+    name: Linux (paquete .deb y portable .tar.gz)
+    # 22.04 (glibc 2.35) para que funcione en Ubuntu 22.04+, Linux Mint 21+ y Debian 12+.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Compilar la interfaz
+        working-directory: frontend
+        run: npm ci && npm run build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        # pynput sin evdev (no hace falta en X11), igual que iniciar.sh
+        run: |
+          grep -iv '^pynput' requirements.txt > "$RUNNER_TEMP/base.txt"
+          python -m pip install -r "$RUNNER_TEMP/base.txt" pyinstaller pytest python-xlib six
+          python -m pip install --no-deps "pynput>=1.8.1"
+      - name: Pruebas
+        working-directory: backend
+        run: python -m pytest -q tests
+
+      - name: Versión
+        run: echo "VERSION=$(python -c 'import sys; sys.path.insert(0, "backend"); from rutinas_project.version import __version__; print(__version__)')" >> "$GITHUB_ENV"
+
+      - name: Empaquetar con PyInstaller
+        run: python -m PyInstaller packaging/rutinas.spec --noconfirm --distpath build/dist --workpath build/work
+
+      - name: Comprobar que el ejecutable arranca (con pantalla virtual X11)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb > /dev/null
+          export RUTINAS_DATA_DIR="$RUNNER_TEMP/rutinas-data" RUTINAS_PORT=8790 RUTINAS_NO_BROWSER=1
+          xvfb-run -a -s "-screen 0 1920x1080x24" ./build/dist/Rutinas/rutinas &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8790/api/status && break; sleep 1; done
+          curl -sf http://127.0.0.1:8790/api/system | python -c "import sys, json; d = json.load(sys.stdin); print(d['os_label'], d['monitors'], d['engine_ready']); assert d['engine_ready']"
+          curl -sf -X POST -H "X-Rutinas: 1" http://127.0.0.1:8790/api/shutdown
+
+      - name: Crear el paquete .deb y el portable
+        run: |
+          packaging/linux/build-deb.sh "$VERSION"
+          tar -C build/dist -czf "build/installer/rutinas-$VERSION-linux-portable.tar.gz" Rutinas
+          dpkg-deb --info "build/installer/rutinas_${VERSION}_amd64.deb"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rutinas-linux
+          path: build/installer/*
+
+  release:
+    name: Publicar en Releases
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body: |
+            ## Descargas
+
+            | Sistema | Archivo | Cómo se instala |
+            |---|---|---|
+            | **Windows 10/11** | `Rutinas-Setup-*.exe` | Doble clic y «Siguiente». No pide permisos de administrador. |
+            | Windows (sin instalar) | `Rutinas-*-windows-portable.zip` | Descomprimir y abrir `Rutinas.exe`. |
+            | **Ubuntu / Linux Mint / Debian** | `rutinas_*_amd64.deb` | Doble clic (Centro de software) o `sudo apt install ./rutinas_*_amd64.deb`. |
+            | Linux (sin instalar) | `rutinas-*-linux-portable.tar.gz` | Descomprimir y abrir `Rutinas/rutinas`. |
+
+            En Windows puede aparecer «Windows protegió su PC»: pulsa **Más información → Ejecutar de todas formas** (el instalador no está firmado).
+            En Ubuntu entra con **«Ubuntu on Xorg»**; Wayland no permite grabar clics.

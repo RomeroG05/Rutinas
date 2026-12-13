@@ -1,4 +1,5 @@
-import { Copy, Download, Monitor, MoreHorizontal, Play, Repeat, Timer, Trash2 } from "lucide-react";
+import { Copy, Download, Monitor, MoreHorizontal, Play, Repeat, Scissors, Timer, Trash2 } from "lucide-react";
+import { applyTrim, TrimBar, type Trim } from "./TrimBar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { ago, plural, repeatLabel, seconds } from "../format";
@@ -104,6 +105,7 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
   const [hover, setHover] = useState<string | null>(null);
   const [openStep, setOpenStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [trim, setTrim] = useState<Trim | null>(null);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
 
@@ -288,6 +290,17 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
             <Play size={18} fill="currentColor" aria-hidden="true" />
             Reproducir
           </button>
+          <button
+            className="btn btn-ghost btn-lg"
+            onClick={() => setTrim(trim ? null : { start: 0, end: steps.length - 1 })}
+            disabled={!!playing || steps.length < 2}
+            aria-pressed={!!trim}
+            aria-label="Recortar"
+            title="Recortar el inicio o el final"
+          >
+            <Scissors size={17} aria-hidden="true" />
+            <span className="wide-only">Recortar</span>
+          </button>
           <MoreMenu routine={routine} onDuplicate={duplicate} onDelete={remove} />
         </div>
       </div>
@@ -299,7 +312,26 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
         onHover={setHover}
         onPick={(sid) => setOpenStep(sid)}
         playing={playing}
+        trim={trim && !playing ? trim : null}
       />
+
+      {trim && !playing && (
+        <TrimBar
+          steps={steps}
+          speed={shown.speed}
+          trim={trim}
+          onChange={setTrim}
+          onHover={setHover}
+          onCancel={() => setTrim(null)}
+          onApply={() => {
+            const kept = applyTrim(steps, trim);
+            updateSteps(kept);
+            setTrim(null);
+            setOpenStep(null);
+            toast(`Rutina recortada a ${kept.length} pasos. Pulsa «Guardar cambios» para conservarla.`, "info");
+          }}
+        />
+      )}
 
       <div className="open-grid">
         <StepList
@@ -311,6 +343,7 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
           onOpen={setOpenStep}
           currentIndex={currentIndex}
           isPlaying={!!playing && playing.state === "playing"}
+          trim={trim && !playing ? trim : null}
         />
         <div className="side">
           <PlayOptionsPanel

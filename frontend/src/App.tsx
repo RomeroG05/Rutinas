@@ -21,6 +21,7 @@ export default function App() {
   const [routines, setRoutines] = useState<RoutineSummary[] | null>(null);
   const [recordOpen, setRecordOpen] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
+  const [closed, setClosed] = useState(false);
   const lastSeq = useRef<number | null>(null);
 
   const loadSystem = useCallback(async () => {
@@ -65,16 +66,37 @@ export default function App() {
 
   const busy = !!status && status.mode !== null;
   const engineReady = !!system?.engine_ready;
-  const keys = system?.settings ?? { stop_record_key: "f9", abort_play_key: "f10", countdown: 3, hotkey_choices: [] };
+  const keys = system?.settings ?? { stop_record_key: "f9", abort_play_key: "f10", countdown: 3, sounds: true, hotkey_choices: [] };
 
-  const startRecording = async (name: string) => {
+  const startRecording = async (name: string, monitor: number | null) => {
     try {
-      setStatus(await api.startRecording(name));
+      setStatus(await api.startRecording(name, monitor));
       setRecordOpen(false);
     } catch (e) {
       push((e as Error).message, "error");
     }
   };
+
+  const quit = async () => {
+    try {
+      await api.shutdown();
+      setClosed(true);
+    } catch (e) {
+      push((e as Error).message, "error");
+    }
+  };
+
+  if (closed) {
+    return (
+      <main className="closed-screen">
+        <div className="closed-card">
+          <h1>Rutinas se ha cerrado</h1>
+          <p>Tus rutinas están guardadas. Ya puedes cerrar esta pestaña.</p>
+          <p className="hint">Para volver a usarla, abre «Rutinas» desde el menú de inicio, el menú de aplicaciones o el acceso directo del escritorio.</p>
+        </div>
+      </main>
+    );
+  }
 
   const nextName = () => {
     const n = (routines?.length ?? 0) + 1;
@@ -88,6 +110,7 @@ export default function App() {
         canRecord={engineReady && !busy}
         onRecord={() => setRecordOpen(true)}
         recordHint={!engineReady ? "El motor no está disponible en esta sesión" : busy ? "Espera a que termine la acción en curso" : ""}
+        onQuit={quit}
       />
       {status?.mode === "play" && <PlayBar status={status} stopKey={keys.abort_play_key} onStop={() => api.stopPlayback().then(refresh)} />}
       <main className="main" id="contenido">
@@ -115,6 +138,7 @@ export default function App() {
         open={recordOpen}
         defaultName={nextName()}
         settings={keys}
+        monitors={system?.monitors ?? []}
         onCancel={() => setRecordOpen(false)}
         onStart={startRecording}
       />

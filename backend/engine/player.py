@@ -26,7 +26,8 @@ class Aborted(Exception):
 DEFAULT_OPTIONS = {
     "repeat": 1,           # 0 = sin fin
     "speed": 1.0,
-    "monitor": "auto",
+    "monitor": "auto",     # "auto" o índice de monitor
+    "only": False,         # con un monitor elegido: omitir lo que ocurrió en los demás
     "coords": "auto",
     "moves": True,
     "pause_between": 1.0,  # s entre repeticiones
@@ -57,6 +58,9 @@ def normalize_options(raw: dict | None) -> dict:
             o["monitor"] = int(o["monitor"])
         except (TypeError, ValueError):
             o["monitor"] = "auto"
+    if o["monitor"] in (None, ""):
+        o["monitor"] = "auto"
+    o["only"] = bool(o["only"]) and o["monitor"] != "auto"
     return o
 
 
@@ -128,7 +132,13 @@ class Player:
         self.kb = keyboard.Controller()
         self.mouse = mouse.Controller()
         self.Button = mouse.Button
-        self.mapper = PointMapper(self.screens, get_monitors(), self.opt["coords"], self.opt["monitor"])
+        current = get_monitors()
+        self.only = self.opt["only"] and isinstance(self.opt["monitor"], int) and self.opt["monitor"] < len(current)
+        # «Solo esta pantalla»: cada paso va a su monitor equivalente y se omiten los que
+        # no caen en el elegido. Si no, «Todo en esta pantalla» lleva todos los pasos a él.
+        self.mapper = PointMapper(self.screens, current, self.opt["coords"],
+                                  "auto" if self.only else self.opt["monitor"])
+        self._focus_outside = False
         try:
             self._start_abort_listener()
         except Exception as exc:  # pragma: no cover
@@ -143,11 +153,13 @@ class Player:
                 if iteration > 1:
                     self.on_progress({"iteration": iteration, "step_index": -1, "phase": "pause"})
                     self._wait(self.opt["pause_between"])
+                self._focus_outside = False
                 for i, step in enumerate(self.steps):
                     self.on_progress({"iteration": iteration, "step_index": i, "step_total": total,
                                       "step_id": step.get("id"), "phase": "step"})
                     self._wait(self._scaled(step.get("delay", 0)))
-                    self._exec(step)
+                    if self._keep(step):
+                        self._exec(step)
                 self.iterations_done = iteration
             return "completed", None
         except Aborted:
@@ -162,6 +174,28 @@ class Player:
                     self._listener.stop()
                 except Exception:
                     pass
+
+    def _on_target(self, p: dict) -> bool:
+        return self.mapper._dest_index(int(p.get("m", 0))) == self.opt["monitor"]
+
+    def _keep(self, s: dict) -> bool:
+        """Con «solo esta pantalla», decide si el paso se ejecuta."""
+        if not self.only:
+            return True
+        t = s.get("type")
+        point = None
+        if t in ("click", "scroll"):
+            point = s.get("pos")
+        elif t == "drag":
+            path = s.get("path") or []
+            point = path[0]["p"] if path else None
+        if point is not None:
+            # Tras un clic en otra pantalla, lo que se teclea iba a una ventana de esa pantalla.
+            self._focus_outside = not self._on_target(point)
+            return not self._focus_outside
+        if t in ("text", "key", "hotkey"):
+            return not self._focus_outside
+        return True
 
     def _button(self, name):
         return getattr(self.Button, name or "left", self.Button.left)
@@ -179,6 +213,14 @@ class Player:
 
     def _do_move(self, s):
         path = s.get("path") or []
+        if self.only:  # solo los puntos de la pantalla elegida, conservando el tiempo
+            kept, acc = [], 0.0
+            for p in path:
+                acc += float(p.get("dt", 0))
+                if self._on_target(p["p"]):
+                    kept.append({**p, "dt": acc})
+                    acc = 0.0
+            path = kept
         if not self.opt["moves"]:
             self._wait(self._scaled(sum(float(p.get("dt", 0)) for p in path)))
             if path:
