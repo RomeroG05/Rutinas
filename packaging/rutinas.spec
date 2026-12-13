@@ -26,8 +26,13 @@ hidden = (
     + collect_submodules("whitenoise")
     + collect_submodules("django.contrib.contenttypes")
 )
-if not WINDOWS:
+# pynput elige su motor al importarse; se declaran explícitamente porque el
+# descubrimiento automático falla si al empaquetar no hay pantalla.
+if WINDOWS:
+    hidden += ["pynput.keyboard._win32", "pynput.mouse._win32", "pynput._util.win32", "pynput._util.win32_vks"]
+else:
     hidden += collect_submodules("Xlib")
+    hidden += ["pynput.keyboard._xorg", "pynput.mouse._xorg", "pynput._util.xorg", "pynput._util.xorg_keysyms"]
 
 datas = [
     (str(BACKEND / "frontend_dist"), "frontend_dist"),
