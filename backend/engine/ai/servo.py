@@ -87,7 +87,8 @@ class Realigner:
 
     def _report(self, attempt: int, message: str, state: str) -> None:
         self.on_progress({"phase": "realign", "realign": {
-            "attempt": attempt, "max": self.max_attempts, "provider": self.provider.label,
+            "attempt": attempt, "max": self.max_attempts,
+            "provider": self.provider.label if self.provider is not None else "",
             "state": state, "message": message[:200]}})
 
     # -- vía rápida, en local ------------------------------------------------
@@ -102,12 +103,13 @@ class Realigner:
         except Exception:  # la visión local nunca debe impedir el retorno con IA
             log.exception("Alineación local de la cámara")
             return None
-        log.info("Cámara en local: ok=%s perdido=%s iter=%d parecido=%.2f desplazamiento=(%.1f, %.1f) pico=%.2f",
-                 res.ok, res.lost, res.iterations, res.score, res.shift.dx, res.shift.dy, res.shift.peak)
+        log.info("Cámara en local: ok=%s perdido=%s iter=%d parecido=%.2f aquí=%.2f desplazamiento=(%.1f, %.1f) "
+                 "confianza=%.0f escala=%.2f", res.ok, res.lost, res.iterations, res.score, res.here,
+                 res.shift.dx, res.shift.dy, res.shift.peak, res.shift.scale)
         return res
 
     def _at_origin(self, cam) -> bool:
-        return cam is not None and cam.ok and cam.score >= self.vision.threshold
+        return cam is not None and cam.at_origin(self.vision.threshold)
 
     def _done(self, t0: float, attempt: int, history: list[dict]) -> RealignResult:
         took = time.monotonic() - t0
@@ -136,10 +138,19 @@ class Realigner:
                 self._look(*self.pre_look)
                 self._sleep(SETTLE_LOOK)
             if self.servo is not None:
-                self._report(0, "Alineando la cámara…", "camera")
+                self._report(0, "Restableciendo la cámara…", "camera")
                 cam = self._camera()
                 if self._at_origin(cam):
                     return self._done(t0, 0, history)
+            if self.provider is None:
+                # Solo cámara: basta con que la vista esté girada igual que al empezar.
+                if cam is not None and cam.ok:
+                    msg = f"Cámara como al empezar en {time.monotonic() - t0:.1f} s."
+                    self._report(0, msg, "aligned")
+                    return RealignResult("aligned", 0, msg, history)
+                why = ("la vista cambió demasiado para reconocerla" if cam is not None and cam.lost
+                       else "no se pudo medir el giro")
+                return RealignResult("gave_up", 0, f"No se pudo restablecer la cámara: {why}.", history)
             while attempt < self.max_attempts:
                 attempt += 1
                 remaining = deadline - time.monotonic()

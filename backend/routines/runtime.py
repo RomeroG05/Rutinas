@@ -397,9 +397,17 @@ class Runtime:
         ).start()
 
     def _realign_plan(self, routine, opts: dict, settings) -> RealignPlan | None:
-        """Prepara el retorno con IA (o None si está apagado). Falla pronto y con un mensaje claro."""
+        """Prepara el retorno al inicio (o None si no hay nada que hacer).
+
+        - «Restablecer la cámara» (por defecto en rutinas de juego): local, sin IA; si falta la
+          captura de inicio o numpy, simplemente no se hace.
+        - «Volver al mismo sitio con IA»: falla pronto y con un mensaje claro si no se puede."""
+        is_game = any(s.get("type") in ("look", "key_down") for s in routine.steps)
+        want_camera = bool(opts.get("cam_reset")) and is_game
         if not opts.get("ai_return"):
-            return None
+            if not want_camera:
+                return None
+            return self._camera_plan(routine, opts)
         from engine.ai import make_provider
         from engine.ai.servo import allowed_keys_from_steps, look_hint_from_steps
 
@@ -431,8 +439,29 @@ class Runtime:
             provider=provider, anchor=anchor, region=(mon["x"], mon["y"], mon["width"], mon["height"]),
             each=bool(opts.get("ai_each")), max_attempts=settings.ai_max_attempts, timeout=float(settings.ai_timeout),
             allowed_keys=allowed_keys_from_steps(routine.steps), look_hint=look_hint_from_steps(routine.steps),
-            vision=vision, calib=calib, net_look=net_look,
+            vision=vision, calib=calib, net_look=net_look, camera_each=want_camera and vision is not None,
         )
+
+    def _camera_plan(self, routine, opts: dict) -> RealignPlan | None:
+        """Solo cámara, sin IA: antes de cada vuelta la vista vuelve a quedar como al empezar."""
+        anchor = media.store(routine.id).anchor()
+        if not anchor:
+            return None
+        folder = media.routine_dir(routine.id)
+        try:
+            meta = json.loads((folder / "anchor.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            meta = {}
+        vision, calib = self._local_vision(routine, anchor, meta)
+        if vision is None:
+            return None
+        monitors = get_monitors()
+        idx = int(meta.get("monitor", 0))
+        mon = monitors[idx] if 0 <= idx < len(monitors) else next((m for m in monitors if m.get("primary")), monitors[0])
+        net_look = sum(int(p.get("dx", 0)) for s in routine.steps if s.get("type") == "look"
+                       for p in (s.get("path") or []))
+        return RealignPlan(provider=None, anchor=anchor, region=(mon["x"], mon["y"], mon["width"], mon["height"]),
+                           vision=vision, calib=calib, net_look=net_look, camera_each=True)
 
     @staticmethod
     def _local_vision(routine, anchor: bytes, meta: dict):
@@ -539,7 +568,8 @@ class Runtime:
         finally:
             if plan is not None:
                 try:
-                    plan.provider.close()
+                    if plan.provider is not None:
+                        plan.provider.close()
                     self._save_calibration(routine_id, plan)
                 except Exception:
                     log.exception("Al cerrar el retorno con IA")

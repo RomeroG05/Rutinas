@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { api } from "../api";
 import { AiSettings } from "./AiSettings";
 import { HotkeyField } from "./HotkeyField";
+import { UpdatePanel } from "./UpdatePanel";
 import type { AppSettings, SystemInfo } from "../types";
 
 export function SettingsPage({
@@ -128,6 +129,7 @@ export function SettingsPage({
                 {system.installed ? " · instalada" : " · desde el código"}
               </dd>
             </dl>
+            <UpdatePanel version={system.version} toast={toast} />
             {system.input?.method === "xtest" && (
               <div className="linux-uinput">
                 <p className="hint">

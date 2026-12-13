@@ -26,5 +26,7 @@ urlpatterns = [
     path("record/cancel", views.record_cancel),
     path("play/stop", views.play_stop),
     path("hotkeys/pause", views.hotkeys_pause),
+    path("update/check", views.update_check),
+    path("update/apply", views.update_apply),
     path("shutdown", views.shutdown),
 ]

@@ -619,3 +619,42 @@ def test_claude_session_cancel_kills_process(monkeypatch, tmp_path):
         p.compare(b"A", b"B", AlignContext(1, 8, ["w"]), cancel, 20)
     assert p._session is not None and not p._session.alive()
     p.close()
+
+
+def test_camera_only_reset_needs_no_ai():
+    import io
+
+    game = FakeGame()
+    buf = io.BytesIO()
+    game.view().save(buf, "JPEG", quality=90)
+    anchor = buf.getvalue()
+    game.pos = 0.4        # el personaje quedó algo más adelante (la escena se ve un 10 % más cerca)
+    game.yaw = -140.0
+    r = _fast_realigner(game, None, anchor)
+    res = r.run()
+    assert res.status == "aligned" and "Cámara como al empezar" in res.message
+    assert abs(game.yaw) < 3 and r.ai_calls == 0
+
+
+def test_player_resets_camera_every_loop_without_ai(monkeypatch):
+    log = []
+    player_mod = _fake_player_env(monkeypatch, log)
+    calls = []
+
+    class FakeRealigner:
+        def __init__(self, provider, *a, **k):
+            calls.append((provider, k.get("pre_look")))
+
+        def run(self):
+            from engine.ai.servo import RealignResult
+            return RealignResult("aligned", 0, "ok")
+
+    import engine.ai.servo as servo
+    monkeypatch.setattr(servo, "Realigner", FakeRealigner)
+    plan = player_mod.RealignPlan(provider=None, anchor=b"a", region=(0, 0, 10, 10), camera_each=True,
+                                  net_look=500)
+    steps = [{"type": "wait", "delay": 0, "seconds": 0}]
+    p = player_mod.Player(steps, [], {"repeat": 3, "pause_between": 0}, None, lambda e: None, realign=plan)
+    p._start_abort_listener = lambda: None
+    assert p.run() == ("completed", None)
+    assert calls == [(None, (0, 0)), (None, (-500, 0)), (None, (-500, 0))]

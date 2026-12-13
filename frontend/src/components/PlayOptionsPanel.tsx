@@ -275,8 +275,29 @@ function AiReturnOptions({
 
   const chosen = status?.providers.find((p) => p.id === options.ai_provider);
 
+  const noAnchor = "Necesita la captura del punto de inicio, que se guarda al grabar. Vuelve a grabar esta rutina para usarlo.";
+  const camOn = hasAnchor && (options.cam_reset ?? true);
+
   return (
     <div className="ai-return">
+      <label className="switch">
+        <input
+          type="checkbox"
+          checked={camOn}
+          disabled={!hasAnchor}
+          onChange={(e) => set({ cam_reset: e.target.checked })}
+        />
+        <span className="track" aria-hidden="true" />
+        <span>
+          <strong style={{ display: "block", fontSize: "var(--fs-md)" }}>Cámara como al empezar en cada vuelta</strong>
+          <span className="hint">
+            {hasAnchor
+              ? "Antes de cada vuelta, la cámara gira hasta quedar igual que al empezar la grabación. En tu PC, sin IA y en menos de un segundo."
+              : noAnchor}
+          </span>
+        </span>
+      </label>
+
       <label className="switch">
         <input
           type="checkbox"
@@ -286,11 +307,11 @@ function AiReturnOptions({
         />
         <span className="track" aria-hidden="true" />
         <span>
-          <strong style={{ display: "block", fontSize: "var(--fs-md)" }}>Volver al punto de inicio con IA</strong>
+          <strong style={{ display: "block", fontSize: "var(--fs-md)" }}>Volver también al mismo sitio con IA</strong>
           <span className="hint">
             {hasAnchor
-              ? "Antes de repetir, la IA compara la pantalla con cómo empezó la grabación y mueve al personaje y la cámara hasta que coinciden."
-              : "Necesita la captura del punto de inicio, que se guarda al grabar. Vuelve a grabar esta rutina para usarlo."}
+              ? "Si el personaje acaba en otro sitio, la IA lo lleva de vuelta caminando. Solo se consulta cuando hace falta."
+              : noAnchor}
           </span>
         </span>
       </label>

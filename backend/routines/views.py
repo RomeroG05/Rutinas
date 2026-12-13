@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 from functools import wraps
+from pathlib import Path
 
 from django.conf import settings
 from django.http import FileResponse, HttpResponse, JsonResponse
@@ -446,6 +448,73 @@ def hotkeys_pause(request):
         raise ValidationError("Tiempo no válido.")
     runtime.pause_hotkeys(seconds)
     return JsonResponse({"ok": True})
+
+
+# -- actualizaciones ---------------------------------------------------------------
+
+def _update_kind() -> str:
+    from engine import updater
+
+    return updater.install_kind(settings.FROZEN, settings.PROJECT_ROOT)
+
+
+@api
+@require_http_methods(["GET"])
+def update_check(request):
+    """¿Hay una versión nueva en GitHub? (no instala nada)."""
+    from engine import updater
+
+    kind = _update_kind()
+    try:
+        if kind == "git":
+            info = updater.check_git(settings.PROJECT_ROOT, __version__)
+        elif kind == "source":
+            info = {"kind": kind, "current": __version__, "available": False, "can_apply": False,
+                    "reason": "Esta copia del código no viene de git: descarga la nueva desde GitHub."}
+        else:
+            info = updater.check_release(kind, __version__)
+    except updater.UpdateError as exc:
+        return JsonResponse({"kind": kind, "current": __version__, "error": str(exc)})
+    return JsonResponse(info)
+
+
+@api
+@require_http_methods(["POST"])
+def update_apply(request):
+    """Instala la actualización y reinicia Rutinas. Solo desde la propia aplicación."""
+    from engine import updater
+
+    if not _same_origin(request):
+        return JsonResponse({"error": "Prohibido."}, status=403)
+    if runtime.state != "idle":
+        raise EngineBusy("Espera a que termine la grabación o reproducción.")
+    kind = _update_kind()
+    try:
+        if kind == "git":
+            info = updater.check_git(settings.PROJECT_ROOT, __version__)
+            if not info["can_apply"]:
+                raise ValidationError(info["reason"] or "Ya tienes la última versión.")
+            message = updater.apply_git(settings.PROJECT_ROOT)
+            relaunch = updater.relaunch_source(settings.PROJECT_ROOT, int(request.get_port()))
+        elif kind in ("windows", "deb"):
+            info = updater.check_release(kind, __version__)
+            if not info["can_apply"]:
+                raise ValidationError(info["reason"] or "Ya tienes la última versión.")
+            file = updater.download(info["asset"], updater.temp_dir())
+            if kind == "windows":
+                relaunch = updater.relaunch_windows_installer(file, Path(sys.executable))
+            else:
+                relaunch = updater.relaunch_deb(file)
+            message = f"Instalando Rutinas {info['latest']}…"
+        else:
+            raise ValidationError("Esta copia no se puede actualizar sola: descarga la nueva versión desde GitHub.")
+    except updater.UpdateError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=502)
+    updater.spawn(relaunch)
+    runtime.stop_playback()
+    runtime.cancel_recording()
+    threading.Timer(0.8, lambda: os._exit(0)).start()
+    return JsonResponse({"ok": True, "message": message, "restarting": True})
 
 
 @api

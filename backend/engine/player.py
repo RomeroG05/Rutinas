@@ -36,7 +36,9 @@ DEFAULT_OPTIONS = {
     "coords": "auto",
     "moves": True,
     "pause_between": 1.0,  # s entre repeticiones
-    # Retorno automático al punto de inicio con IA (modo juegos)
+    # Modo juegos: dejar la cámara igual que al empezar antes de cada vuelta (en local, sin IA)
+    "cam_reset": True,
+    # Retorno automático al mismo sitio con IA (modo juegos)
     "ai_return": False,
     "ai_each": False,      # antes de cada vuelta (si no, solo antes de la primera)
     "ai_provider": "claude",
@@ -70,6 +72,7 @@ def normalize_options(raw: dict | None) -> dict:
     if o["monitor"] in (None, ""):
         o["monitor"] = "auto"
     o["only"] = bool(o["only"]) and o["monitor"] != "auto"
+    o["cam_reset"] = bool(o["cam_reset"])
     o["ai_return"] = bool(o["ai_return"])
     o["ai_each"] = bool(o["ai_each"])
     if o["ai_provider"] not in ("claude", "gemini"):
@@ -79,8 +82,11 @@ def normalize_options(raw: dict | None) -> dict:
 
 @dataclass
 class RealignPlan:
-    """Todo lo que necesita el retorno con IA, ya resuelto (sin Django)."""
-    provider: object                  # engine.ai.VisionAgentProvider
+    """Todo lo que necesita el retorno al inicio, ya resuelto (sin Django).
+
+    - Cámara (local, sin IA): antes de cada vuelta si `camera_each`.
+    - IA (posición del personaje): si hay `provider`; antes de la 1.ª vuelta o de todas (`each`)."""
+    provider: object                  # engine.ai.VisionAgentProvider o None (solo cámara)
     anchor: bytes                     # captura de referencia (JPEG)
     region: tuple[int, int, int, int]  # zona de la pantalla a comparar
     each: bool = False
@@ -91,6 +97,7 @@ class RealignPlan:
     vision: object = None             # engine.ai.vision.Vision (None sin numpy): cámara en local
     calib: object = None              # engine.ai.vision.Calibration, se mejora en cada uso
     net_look: int = 0                 # giro horizontal neto de una vuelta (cuentas)
+    camera_each: bool = False         # restablecer la cámara antes de cada vuelta
 
 
 class Player:
@@ -227,7 +234,7 @@ class Player:
                 if iteration > 1:
                     self.on_progress({"iteration": iteration, "step_index": -1, "phase": "pause"})
                     self._wait(self.opt["pause_between"])
-                if self.realign is not None and (iteration == 1 or self.realign.each):
+                if self.realign is not None and (iteration == 1 or self.realign.each or self.realign.camera_each):
                     self._return_to_origin(iteration)
                 self._focus_outside = False
                 clock = time.perf_counter()  # momento en que «debería» ir la rutina
@@ -276,8 +283,9 @@ class Player:
 
         # Desde la 2.ª vuelta se sabe cuánto giró la cámara: se deshace de golpe antes de mirar.
         pre_look = (-plan.net_look, 0) if iteration > 1 and plan.net_look else (0, 0)
+        use_ai = plan.provider is not None and (iteration == 1 or plan.each)
         result = Realigner(
-            plan.provider, self.out, lambda: grab_image(plan.region, 1280), plan.anchor, plan.allowed_keys,
+            plan.provider if use_ai else None, self.out, lambda: grab_image(plan.region, 1280), plan.anchor, plan.allowed_keys,
             max_attempts=plan.max_attempts, timeout=plan.timeout, cancel=self._abort, on_progress=progress,
             look_hint=plan.look_hint, vision=plan.vision, calib=plan.calib, pre_look=pre_look,
         ).run()
@@ -285,12 +293,14 @@ class Player:
         if result.status == "cancelled":
             raise Aborted()
         if result.status != "aligned":
-            note = f"Retorno con IA (vuelta {iteration}): {result.message}"
+            what = "Retorno con IA" if use_ai else "Cámara"
+            note = f"{what}: {result.message}"  # una sola vez aunque pase en muchas vueltas
             log.info(note)
             if note not in self.notes:
                 self.notes.append(note)
         progress({"phase": "realign", "realign": {
-            "attempt": result.attempts, "max": plan.max_attempts, "provider": getattr(plan.provider, "label", ""),
+            "attempt": result.attempts, "max": plan.max_attempts,
+            "provider": getattr(plan.provider, "label", "") if use_ai else "",
             "state": result.status, "message": result.message[:200]}})
 
     def _on_target(self, p: dict) -> bool:

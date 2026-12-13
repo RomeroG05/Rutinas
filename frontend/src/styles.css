@@ -2482,3 +2482,49 @@ a.btn {
 .scrub-trim {
   z-index: 2;
 }
+
+/* ── Actualizaciones ────────────────────────────────────────────── */
+.update {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--leaf-line);
+}
+.update-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.update-new {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  background: var(--leaf-2);
+}
+.update-title {
+  margin: 0;
+  font-weight: 700;
+}
+.update-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--fs-sm);
+}
+.update-list .muted {
+  color: var(--ink-3);
+}
+.update-notes {
+  margin: 0;
+}
+.update-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+}

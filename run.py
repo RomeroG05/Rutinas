@@ -54,6 +54,13 @@ def free_port(start: int) -> int:
 def main():
     open_browser = "--no-browser" not in sys.argv and os.environ.get("RUTINAS_NO_BROWSER") != "1"
 
+    # Reinicio tras actualizar: esperar a que la copia anterior suelte su puerto.
+    wait_port = os.environ.pop("RUTINAS_WAIT_FREE", "")
+    if wait_port.isdigit():
+        from engine.updater import wait_port_free
+
+        wait_port_free(int(wait_port), HOST)
+
     # Si ya está abierta, solo se muestra (una sola copia a la vez).
     if already_running(PREFERRED_PORT):
         if open_browser:

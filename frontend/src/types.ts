@@ -48,7 +48,8 @@ export type PlayOptions = {
   coords: "auto" | "smart" | "proportional" | "absolute";
   moves: boolean;
   pause_between: number;
-  ai_return: boolean; // volver al punto de inicio con IA antes de repetir
+  cam_reset: boolean; // juegos: cámara como al empezar antes de cada vuelta (local, sin IA)
+  ai_return: boolean; // volver al mismo sitio con IA antes de repetir
   ai_each: boolean; // antes de cada vuelta (si no, solo antes de la primera)
   ai_provider: AiProviderId;
 };
@@ -96,6 +97,23 @@ export type AiStatus = {
   providers: AiProviderStatus[];
   keys: { gemini: SecretInfo; anthropic: SecretInfo };
   default: AiProviderId;
+};
+
+export type UpdateInfo = {
+  kind: "git" | "windows" | "deb" | "portable" | "source";
+  current: string;
+  available?: boolean;
+  can_apply?: boolean;
+  reason?: string;
+  error?: string;
+  // git
+  behind?: number;
+  head?: string;
+  commits?: { sha: string; subject: string; date: string }[];
+  // versiones publicadas
+  latest?: string;
+  notes?: string;
+  page?: string;
 };
 
 export type RoutineSummary = {

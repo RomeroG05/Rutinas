@@ -43,11 +43,13 @@ Cada rutina se ve como un **rollo de pianola**: cada clic, texto o atajo es una 
 | **Avisos sonoros** | Un sonido al empezar y otro al terminar de grabar, para saberlo sin mirar. |
 | **Varios monitores** | Las rutinas se adaptan si cambia la resolución, el escalado o el número de pantallas. Puedes grabar o reproducir en una sola pantalla. |
 | **Vídeo de la grabación** | Mientras grabas se guarda un vídeo ligero de la pantalla. En el editor lo ves junto a los pasos, al milisegundo, con el cursor y las teclas pulsadas encima. |
-| **Volver al inicio con IA** | Opcional, para juegos: antes de repetir, Claude o Gemini (conectados con tu cuenta) comparan la pantalla con cómo empezó la grabación y llevan al personaje y la cámara al mismo sitio. |
+| **Cámara como al empezar** | En juegos, antes de cada vuelta la cámara gira hasta quedar igual que al empezar la grabación. En tu PC, sin IA y en menos de un segundo. |
+| **Volver al inicio con IA** | Opcional: si el personaje acaba en otro sitio, Claude o Gemini (conectados con tu cuenta) lo llevan de vuelta al punto de inicio. |
 | **Editor** | Recorta el inicio o el final, cambia esperas, reordena, corrige textos y añade pasos a mano (abrir web, abrir programa, esperar…). |
 | **Historial** | Cada reproducción queda anotada: cuándo, cuánto duró, cuántas vueltas dio y cómo terminó. |
 | **Exportar e importar** | Pasa una rutina a otro PC en un archivo. |
-| **Privado** | Todo funciona en tu PC; no se envía nada a internet. La única excepción es «Volver al inicio con IA», si la activas: envía dos capturas del monitor del juego al motor que elijas. |
+| **Buscar actualizaciones** | Un botón en Ajustes comprueba si hay una versión nueva en GitHub y la instala si quieres. |
+| **Privado** | Todo funciona en tu PC; no se envía nada a internet. Solo hay dos excepciones: «Volver al inicio con IA», si la activas, envía dos capturas del monitor del juego al motor que elijas; y «Buscar actualizaciones», al pulsarlo, consulta GitHub sin enviar nada tuyo. |
 
 ---
 
@@ -220,11 +222,18 @@ Al abrir una rutina grabada aparece **Vídeo de la grabación**, encima de la li
 - Teclado: **Espacio** reproduce o pausa, **← →** avanzan imagen a imagen (**Mayús** para saltar 1 s), **,** y **.** van al paso anterior o siguiente.
 - La calidad se elige en **Ajustes → Vídeo de las grabaciones**: baja (unos 8 MB por minuto), media (25 MB, la predeterminada), alta (80 MB) o sin vídeo. Desde ahí también se borran todos los vídeos; las rutinas no cambian.
 
+### Cámara como al empezar en cada vuelta
+
+Para repetir una rutina de juego, el personaje tiene que empezar mirando al mismo lado. Al grabar, Rutinas guarda una captura de ese **punto de inicio**. En las rutinas de juego viene activado **Cámara como al empezar en cada vuelta**: antes de cada vuelta, Rutinas mide cuánto se ha girado la imagen respecto a esa captura y gira exactamente lo que falta, en tu PC, sin IA y en menos de un segundo.
+
+- Aunque el personaje haya quedado algo más adelante o más atrás, la cámara se alinea bien: Rutinas compara la escena a varias distancias.
+- Si la vista ha cambiado tanto que no se puede reconocer, no gira a ciegas: deja la cámara como estaba y te avisa al terminar.
+
 ### Volver al punto de inicio con IA (opcional)
 
-Para repetir una rutina de juego, el personaje tiene que empezar en el mismo sitio y mirando al mismo lado. Al grabar, Rutinas guarda una captura de ese **punto de inicio**. Con esta opción, antes de repetir, Rutinas vuelve a ese punto lo más rápido posible:
+Si además el personaje acaba en otro sitio, activa **Volver también al mismo sitio con IA**:
 
-1. **Cámara, en tu PC y sin IA** (menos de 1 s): mide cuánto se ha girado la imagen respecto al punto de inicio y gira exactamente eso. Si la escena ya coincide, no se llama a la IA.
+1. **Cámara, en tu PC y sin IA** (menos de 1 s), como en el apartado anterior. Si la escena ya coincide, no se llama a la IA.
 2. **IA, solo si el personaje está en otro sitio**: Claude o Gemini mira las dos capturas y camina hasta el punto de inicio. Después de cada movimiento, la comprobación vuelve a ser local, sin gastar otra consulta.
 
 ![Opciones de una rutina de juego: interruptor «Volver al punto de inicio con IA», miniatura del punto de inicio, selector Claude Code o Gemini e interruptor «Antes de cada vuelta»](docs/capturas/14-ia-inicio.png)
@@ -235,7 +244,7 @@ Para repetir una rutina de juego, el personaje tiene que empezar en el mismo sit
 
    Si no tienes la aplicación, **Descargar** te lleva a su página. Con la aplicación instalada, pulsa **Conectar**: se abre una ventana, inicias sesión en el navegador y Rutinas lo detecta solo. Si ya habías iniciado sesión en la aplicación, aparece directamente como **Conectado**. Rutinas no ve ni guarda tu contraseña: la sesión la guarda la propia aplicación.
 2. Pulsa **Probar conexión**. Puedes elegir el modelo: uno rápido tarda menos en cada intento y uno preciso acierta más.
-3. En la rutina, activa **Volver al punto de inicio con IA**, elige el motor y si quieres hacerlo **antes de cada vuelta** o solo antes de la primera.
+3. En la rutina, activa **Volver también al mismo sitio con IA**, elige el motor y si quieres hacerlo **antes de cada vuelta** o solo antes de la primera.
 
 ![Ajustes de IA: Claude (con Claude Code) y Gemini (con Antigravity) conectados, con Probar conexión, el modelo y la opción de usar una clave de API; debajo, intentos y tiempo máximo; a la derecha, los ajustes del vídeo](docs/capturas/15-ajustes-ia.png)
 
@@ -284,6 +293,16 @@ En **Ajustes → Teclas de control** pulsa **Cambiar** y después la tecla o com
 - Al grabar con el atajo, la rutina se llama «Rutina N» y usa la pantalla y el modo elegidos la última vez. Puedes renombrarla después.
 
 La cuenta atrás y los avisos sonoros también se cambian en **Ajustes**.
+
+### Buscar actualizaciones
+
+En **Ajustes → Este equipo**, pulsa **Buscar actualizaciones**. Rutinas consulta GitHub y te dice si hay algo nuevo:
+
+- **Instalada en Windows o con el .deb:** muestra la versión nueva y **Actualizar ahora** descarga el instalador de GitHub, comprueba su huella SHA-256, lo instala y vuelve a abrir Rutinas. En Linux, el sistema pide tu contraseña en su propia ventana.
+- **Desde el código (git):** muestra los cambios nuevos de la rama `main` y **Actualizar ahora** hace `git pull --ff-only`, instala las dependencias si cambiaron y reinicia. Si tienes cambios propios sin guardar, no los toca y te lo dice.
+- **Versión portable:** te lleva a la página de descarga.
+
+Nada se instala sin que lo confirmes, y no se puede actualizar mientras se graba o se reproduce una rutina.
 
 ### Historial
 
@@ -334,7 +353,7 @@ En Windows la app trabaja en píxeles físicos (es consciente del escalado por m
 2. **Compilar:** esos eventos se convierten en pasos legibles: los clics y movimientos se agrupan, las letras seguidas se vuelven «Escribir texto» y las combinaciones, «Atajo de teclado». En modo juegos se conservan las pulsaciones y sueltas tal cual, con la cámara en tramos de 8 ms.
 3. **Reproducir:** el reproductor recorre los pasos con un horario fijo, ajusta cada posición a los monitores actuales y se puede detener en cualquier momento con F10.
 4. **Vídeo:** un hilo captura la pantalla a ritmo fijo y otro la comprime en JPEG; cada imagen guarda el mismo reloj que los pasos, la posición del cursor y lo que estaba pulsado. Todo va a un único archivo, con un límite de 1,5 GB y 1 hora.
-5. **Volver al inicio:** primero, en local, la **correlación de fase** (FFT con numpy) mide el giro de la imagen respecto al punto de inicio con precisión de décimas de píxel, en unos 12 ms. Las partes que no cambian nunca durante la grabación, como el HUD, se descartan usando el propio vídeo. Con una calibración de cuentas por píxel, que se mide sola y se recuerda, gira exactamente lo que falta. Solo si la escena sigue sin parecerse, la IA (Claude Code en una sesión abierta o Antigravity) mira las dos capturas y responde con pocas acciones de movimiento, que Rutinas comprueba y limita antes de hacerlas.
+5. **Volver al inicio:** primero, en local, la **correlación de fase** (FFT con numpy) mide el giro de la imagen respecto al punto de inicio con precisión de décimas de píxel, en unos 10 ms. Si la confianza de la medida (pico frente al ruido) es baja, prueba varias escalas, porque el personaje puede estar algo más cerca o más lejos; si sigue sin estar clara, no gira. Las partes que no cambian nunca durante la grabación, como el HUD, se descartan usando el propio vídeo. Con una calibración de cuentas por píxel, que se mide sola y se recuerda, gira exactamente lo que falta. Solo si la escena sigue sin parecerse, la IA (Claude Code en una sesión abierta o Antigravity) mira las dos capturas y responde con pocas acciones de movimiento, que Rutinas comprueba y limita antes de hacerlas.
 
 ## Para desarrolladores
 
