@@ -28,7 +28,7 @@ Architecture: amd64
 Maintainer: RomeroG05 <https://github.com/RomeroG05>
 Installed-Size: ${SIZE}
 Depends: libc6 (>= 2.35), libx11-6, libxrandr2, libxinerama1, xdg-utils
-Homepage: https://github.com/RomeroG05/Rutinas-Repetici-n
+Homepage: https://github.com/RomeroG05/Rutinas
 Description: Graba y repite rutinas del PC
  Graba clics, texto y atajos de teclado y los repite 1, 2, N veces o sin fin,
  adaptándose a los monitores conectados. Requiere una sesión Xorg (X11).

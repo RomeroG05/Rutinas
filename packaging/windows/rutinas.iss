@@ -11,8 +11,8 @@ AppName=Rutinas
 AppVersion={#AppVersion}
 AppVerName=Rutinas {#AppVersion}
 AppPublisher=RomeroG05
-AppPublisherURL=https://github.com/RomeroG05/Rutinas-Repetici-n
-AppSupportURL=https://github.com/RomeroG05/Rutinas-Repetici-n/issues
+AppPublisherURL=https://github.com/RomeroG05/Rutinas
+AppSupportURL=https://github.com/RomeroG05/Rutinas/issues
 ; Se instala solo para el usuario actual: no pide permisos de administrador.
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog

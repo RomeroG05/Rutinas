@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RomeroG05/Rutinas-Repetici-n/releases/latest"><strong>⬇ Descargar la última versión</strong></a>
+  <a href="https://github.com/RomeroG05/Rutinas/releases/latest"><strong>⬇ Descargar la última versión</strong></a>
   ·
   <a href="#cómo-se-usa">Cómo se usa</a>
   ·
@@ -51,7 +51,7 @@ Cada rutina se ve como un **rollo de pianola**: cada clic, texto o atajo es una 
 
 ## Instalar
 
-Descarga la última versión en **[Releases](https://github.com/RomeroG05/Rutinas-Repetici-n/releases/latest)**. Todo va incluido: **no necesitas instalar Python ni nada más**.
+Descarga la última versión en **[Releases](https://github.com/RomeroG05/Rutinas/releases/latest)**. Todo va incluido: **no necesitas instalar Python ni nada más**.
 
 | Sistema | Archivo | Para qué |
 |---|---|---|
