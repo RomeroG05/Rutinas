@@ -88,6 +88,9 @@ class RealignPlan:
     timeout: float = 120.0
     allowed_keys: list[str] = field(default_factory=list)
     look_hint: str = ""
+    vision: object = None             # engine.ai.vision.Vision (None sin numpy): cámara en local
+    calib: object = None              # engine.ai.vision.Calibration, se mejora en cada uso
+    net_look: int = 0                 # giro horizontal neto de una vuelta (cuentas)
 
 
 class Player:
@@ -263,7 +266,7 @@ class Player:
     # -- retorno al punto de inicio con IA ---------------------------------------
     def _return_to_origin(self, iteration: int) -> None:
         from .ai.servo import Realigner
-        from .video import grab_jpeg
+        from .video import grab_image
 
         plan = self.realign
         self._release_all()  # nada pulsado mientras la IA mira
@@ -271,10 +274,12 @@ class Player:
         def progress(data: dict):
             self.on_progress({"iteration": iteration, "step_index": -1, **data})
 
+        # Desde la 2.ª vuelta se sabe cuánto giró la cámara: se deshace de golpe antes de mirar.
+        pre_look = (-plan.net_look, 0) if iteration > 1 and plan.net_look else (0, 0)
         result = Realigner(
-            plan.provider, self.out, lambda: grab_jpeg(plan.region, 1280, 80), plan.anchor, plan.allowed_keys,
+            plan.provider, self.out, lambda: grab_image(plan.region, 1280), plan.anchor, plan.allowed_keys,
             max_attempts=plan.max_attempts, timeout=plan.timeout, cancel=self._abort, on_progress=progress,
-            look_hint=plan.look_hint,
+            look_hint=plan.look_hint, vision=plan.vision, calib=plan.calib, pre_look=pre_look,
         ).run()
         self._release_all()
         if result.status == "cancelled":

@@ -222,7 +222,10 @@ Al abrir una rutina grabada aparece **Vídeo de la grabación**, encima de la li
 
 ### Volver al punto de inicio con IA (opcional)
 
-Para repetir una rutina de juego, el personaje tiene que empezar en el mismo sitio y mirando al mismo lado. Al grabar, Rutinas guarda una captura de ese **punto de inicio**. Con esta opción, antes de repetir, una IA compara la pantalla actual con esa captura y mueve al personaje y la cámara poco a poco hasta que coinciden.
+Para repetir una rutina de juego, el personaje tiene que empezar en el mismo sitio y mirando al mismo lado. Al grabar, Rutinas guarda una captura de ese **punto de inicio**. Con esta opción, antes de repetir, Rutinas vuelve a ese punto lo más rápido posible:
+
+1. **Cámara, en tu PC y sin IA** (menos de 1 s): mide cuánto se ha girado la imagen respecto al punto de inicio y gira exactamente eso. Si la escena ya coincide, no se llama a la IA.
+2. **IA, solo si el personaje está en otro sitio**: Claude o Gemini mira las dos capturas y camina hasta el punto de inicio. Después de cada movimiento, la comprobación vuelve a ser local, sin gastar otra consulta.
 
 ![Opciones de una rutina de juego: interruptor «Volver al punto de inicio con IA», miniatura del punto de inicio, selector Claude Code o Gemini e interruptor «Antes de cada vuelta»](docs/capturas/14-ia-inicio.png)
 
@@ -240,7 +243,8 @@ Si prefieres pagar por uso, en **Usar una clave de API en su lugar** puedes guar
 
 A tener en cuenta:
 
-- Cada intento tarda unos segundos (unos 5 con Claude y entre 10 y 15 con Gemini) y gasta un poco del uso incluido en tu cuenta del servicio elegido. Se para al coincidir o al llegar a los **intentos** o el **tiempo máximo** de Ajustes. Si no lo consigue, la rutina se reproduce igual y te avisa al terminar.
+- Lo normal es que tarde **menos de un segundo**, sin usar la IA. Cada consulta a la IA tarda unos 2 s con Claude (la sesión se prepara al empezar la reproducción) y entre 10 y 15 s con Gemini, y gasta un poco del uso incluido en tu cuenta.
+- La primera vez, Rutinas da un pequeño giro de prueba para medir la sensibilidad de la cámara y la recuerda para las siguientes. Se para al coincidir o al llegar a los **intentos** o el **tiempo máximo** de Ajustes. Si no lo consigue, la rutina se reproduce igual y te avisa al terminar.
 - La IA solo puede usar las teclas de movimiento y las que ya usa la rutina, con pulsaciones cortas; nunca Escape, Windows ni atajos del sistema. **F10** la detiene en cualquier momento.
 - Funciona mejor con sitios fáciles de reconocer. En escenas muy parecidas o con mucho movimiento puede no acertar.
 - Lo mismo que con cualquier macro: revisa las normas del juego antes de usarlo en partidas online.
@@ -318,6 +322,7 @@ En Windows la app trabaja en píxeles físicos (es consciente del escalado por m
 | Motor | **pynput** (captura y reproducción global de ratón y teclado), **screeninfo** (monitores) | Grabar y repetir en Windows y X11 |
 | Modo juegos | **Raw Input** y **SendInput** de Win32 (vía `ctypes`); en Linux **uinput** (con **XTest** de reserva) y **XInput2 Raw**; temporizador de 1 ms | Teclas mantenidas y cámara con tiempo exacto |
 | Vídeo | **mss** (captura) y **Pillow** (JPEG), en dos hilos | Vídeo ligero sincronizado con los pasos |
+| Visión local | **numpy** (correlación de fase con FFT) | Alinear la cámara en menos de 1 s, sin IA |
 | IA (opcional) | **Claude Code** (`claude -p`) y **Antigravity** (`agy -p`) sin interfaz, con salida JSON validada; la API de **Gemini** como alternativa | Volver al punto de inicio antes de repetir |
 | Empaquetado | **PyInstaller**, **Inno Setup** (`.exe`), `dpkg-deb` (`.deb`) | Instaladores sin dependencias |
 | Automatización | **GitHub Actions** | Prueba, compila y publica los instaladores en Releases |
@@ -329,7 +334,7 @@ En Windows la app trabaja en píxeles físicos (es consciente del escalado por m
 2. **Compilar:** esos eventos se convierten en pasos legibles: los clics y movimientos se agrupan, las letras seguidas se vuelven «Escribir texto» y las combinaciones, «Atajo de teclado». En modo juegos se conservan las pulsaciones y sueltas tal cual, con la cámara en tramos de 8 ms.
 3. **Reproducir:** el reproductor recorre los pasos con un horario fijo, ajusta cada posición a los monitores actuales y se puede detener en cualquier momento con F10.
 4. **Vídeo:** un hilo captura la pantalla a ritmo fijo y otro la comprime en JPEG; cada imagen guarda el mismo reloj que los pasos, la posición del cursor y lo que estaba pulsado. Todo va a un único archivo, con un límite de 1,5 GB y 1 hora.
-5. **Volver al inicio:** el motor de IA recibe la captura del punto de inicio y la actual y responde con pocas acciones (teclas con su duración y giro de cámara), que Rutinas comprueba y limita antes de hacerlas. Se repite hasta que coinciden.
+5. **Volver al inicio:** primero, en local, la **correlación de fase** (FFT con numpy) mide el giro de la imagen respecto al punto de inicio con precisión de décimas de píxel, en unos 12 ms. Las partes que no cambian nunca durante la grabación, como el HUD, se descartan usando el propio vídeo. Con una calibración de cuentas por píxel, que se mide sola y se recuerda, gira exactamente lo que falta. Solo si la escena sigue sin parecerse, la IA (Claude Code en una sesión abierta o Antigravity) mira las dos capturas y responde con pocas acciones de movimiento, que Rutinas comprueba y limita antes de hacerlas.
 
 ## Para desarrolladores
 

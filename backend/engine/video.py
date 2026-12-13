@@ -102,6 +102,20 @@ def grab_jpeg(region: Region, max_width: int = 1600, quality: int = 85) -> bytes
     return data
 
 
+def grab_image(region: Region, max_width: int = 1280):
+    """Captura suelta como imagen de Pillow, sin pasar por JPEG (la visión local la usa
+    varias veces por segundo; solo se codifica si hay que enviarla a la IA)."""
+    from PIL import Image
+
+    x, y, w, h = region
+    with _mss() as sct:
+        shot = sct.grab({"left": x, "top": y, "width": w, "height": h})
+        img = Image.frombuffer("RGB", shot.size, shot.raw, "raw", "BGRX", 0, 1)
+        factor = max(1, math.floor(shot.size[0] / max_width))
+        img = img.reduce(factor) if factor > 1 else img.copy()
+    return img
+
+
 class FrameRecorder:
     """Graba la región dada a un ritmo fijo en `folder` hasta que se llama a stop()."""
 

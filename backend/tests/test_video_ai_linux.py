@@ -160,7 +160,7 @@ def test_realigner_corrects_then_confirms():
     assert res.status == "aligned" and res.attempts == 2
     moves = [e for e in out.log if e[0] == "move"]
     assert sum(m[1] for m in moves) == 100 and sum(m[2] for m in moves) == -20
-    assert len(moves) == 2  # 100 cuentas en tramos de 40 → 2 envíos suaves
+    assert len(moves) == 1  # 100 cuentas caben en un solo envío (tramos de 120)
     assert [e for e in out.log if e[0] == "key"] == [("key", {"char": "w"}, True), ("key", {"char": "w"}, False)]
     # La segunda llamada recibe el historial de la primera (bucle cerrado).
     assert provider.contexts[1].history[0]["actions"][0]["dx"] == 100
@@ -234,6 +234,8 @@ def _fake_player_env(monkeypatch, log):
     monkeypatch.setattr(pynput.keyboard, "Controller", Ctl)
     monkeypatch.setattr(pynput.mouse, "Controller", Ctl)
     monkeypatch.setattr(video, "grab_jpeg", lambda region, w=0, q=0: b"jpeg")
+    # Nunca capturar la pantalla real en las pruebas.
+    monkeypatch.setattr(video, "grab_image", lambda region, w=0: b"jpeg")
     return player_mod
 
 
@@ -280,7 +282,9 @@ def test_claude_provider_uses_structured_output(monkeypatch):
     monkeypatch.setattr(claude_code, "find_cli", lambda: "/usr/bin/claude")
     monkeypatch.setattr(claude_code, "run_cancellable", fake_run)
     p = claude_code.ClaudeCodeProvider(model="sonnet")
+    # /usr/bin/claude no existe: la sesión rápida falla y pasa sola al modo de una llamada por intento.
     c = p.compare(b"A", b"B", AlignContext(1, 8, ["w"]), threading.Event(), 30)
+    assert p._stream_ok is False
     assert c.actions == [{"type": "look", "dx": -200, "dy": 0}]
     assert seen["files"] == ["current.jpg", "reference.jpg"]
     cmd = seen["cmd"]
@@ -433,3 +437,185 @@ def test_connect_opens_login_of_each_app(monkeypatch):
     assert opened == [(["/x/claude", "auth", "login"], "Claude Code")]
     res = connect.connect("gemini")
     assert res["opened"] is False and "no está instalado" in res["message"]
+
+
+# -- Vía rápida: cámara alineada en local, sin IA --------------------------------------
+
+def _panorama():
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    rng = np.random.default_rng(7)
+    w, h = 640, 360
+    pano = Image.new("RGB", (w * 5, h), (110, 160, 220))
+    d = ImageDraw.Draw(pano)
+    for _ in range(300):
+        x = int(rng.integers(0, w * 5))
+        top = int(rng.integers(30, 150))
+        color = tuple(int(v) for v in rng.integers(40, 200, 3))
+        d.rectangle([x, int(h * .62) - top, x + int(rng.integers(6, 40)), int(h * .62)], fill=color)
+    d.rectangle([0, int(h * .62), w * 5, h], fill=(80, 130, 60))
+    return pano, w, h
+
+
+class FakeGame:
+    """Juego simulado: la cámara gira 0,5 px por cuenta; HUD y personaje fijos en pantalla."""
+
+    def __init__(self, yaw_px: float = 0.0, pos: int = 0, px_per_count: float = 0.5):
+        from PIL import ImageDraw
+
+        self.pano, self.w, self.h = _panorama()
+        self.yaw = yaw_px
+        self.pos = pos            # «posición» del personaje: también desplaza la vista
+        self.k = px_per_count
+        self.log = []
+        self._draw = ImageDraw
+
+    def view(self, yaw=None):
+        x = int(round(self.w * 2 + (self.yaw if yaw is None else yaw)))
+        # Caminar acerca o aleja la escena (no es un simple desplazamiento como girar).
+        zoom = 1 + 0.25 * self.pos
+        cw, ch = self.w / zoom, self.h / zoom
+        cx, cy = x + self.w / 2, self.h / 2
+        im = self.pano.crop((round(cx - cw / 2), round(cy - ch / 2), round(cx + cw / 2), round(cy + ch / 2)))
+        im = im.resize((self.w, self.h))
+        d = self._draw.Draw(im)
+        d.rectangle([280, 190, 360, 350], fill=(200, 60, 160))  # personaje en tercera persona
+        d.rectangle([10, 320, 210, 345], fill=(20, 20, 20))      # HUD
+        return im
+
+    # ActionOutput
+    def move_relative(self, dx, dy):
+        self.yaw += dx * self.k
+        self.log.append(("move", dx, dy))
+
+    def key(self, kd, down, fallback_key=None):
+        self.log.append(("key", kd, down))
+        if down and kd.get("char") == "w":
+            self.pos -= 1
+
+
+def _fast_realigner(game, provider, anchor, **kw):
+    import threading
+
+    from engine.ai.servo import Realigner
+    from engine.ai.vision import Vision
+
+    return Realigner(provider, game, game.view, anchor, ["w", "a", "s", "d"], cancel=threading.Event(),
+                     sleep=lambda s: None, vision=Vision(anchor), **kw)
+
+
+def test_fast_path_aligns_camera_without_ai():
+    import io
+
+    game = FakeGame(yaw_px=0)
+    buf = io.BytesIO()
+    game.view().save(buf, "JPEG", quality=90)
+    anchor = buf.getvalue()
+    game.yaw = 173.0  # la cámara quedó girada
+    provider = ScriptedProvider([])  # si se llamara a la IA, fallaría
+    r = _fast_realigner(game, provider, anchor)
+    res = r.run()
+    assert res.status == "aligned", res.message
+    assert r.ai_calls == 0 and "sin usar la IA" in res.message
+    assert abs(game.yaw) < 3  # alineada a menos de 3 px
+    assert r.calib.kx is not None and abs(abs(r.calib.kx) - 0.5 * 320 / 640) < 0.05
+
+
+def test_fast_path_reuses_calibration_and_dead_reckoning():
+    import io
+
+    from engine.ai.vision import Calibration
+
+    game = FakeGame()
+    buf = io.BytesIO()
+    game.view().save(buf, "JPEG", quality=90)
+    anchor = buf.getvalue()
+    game.yaw = 900.0  # giro grande: la vuelta giró 1800 cuentas
+    calib = Calibration(kx=-0.25)
+    r = _fast_realigner(game, ScriptedProvider([]), anchor, calib=calib, pre_look=(-1800, 0))
+    res = r.run()
+    assert res.status == "aligned" and r.ai_calls == 0
+    assert abs(game.yaw) < 3
+
+
+def test_fast_path_uses_ai_only_for_position():
+    import io
+
+    game = FakeGame()
+    buf = io.BytesIO()
+    game.view().save(buf, "JPEG", quality=90)
+    anchor = buf.getvalue()
+    game.pos = 1        # el personaje se movió
+    game.yaw = 60.0
+    provider = ScriptedProvider([Correction(False, 0.8, "avanzar", [{"type": "key", "key": "w", "ms": 200}])])
+    r = _fast_realigner(game, provider, anchor)
+    res = r.run()
+    assert res.status == "aligned", res.message
+    assert r.ai_calls == 1  # una sola consulta: la confirmación es local
+    assert "ALREADY been aligned" in provider.contexts[0].look_hint
+    assert game.pos == 0 and abs(game.yaw) < 3
+
+
+FAKE_CLAUDE = r"""
+import json, sys
+n = 0
+for line in sys.stdin:
+    msg = json.loads(line)
+    content = msg["message"]["content"]
+    kinds = [c["type"] for c in content]
+    n += 1
+    print(json.dumps({"type": "system", "subtype": "init"}), flush=True)
+    reply = {"matched": n > 1, "confidence": 0.9, "reason": "turno %d %s" % (n, ",".join(kinds)),
+             "actions": [] if n > 1 else [{"type": "look", "dx": -120, "dy": 0}]}
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False,
+                      "result": "```json\n" + json.dumps(reply) + "\n```"}), flush=True)
+"""
+
+
+def test_claude_session_keeps_one_process_and_sends_images_inline(monkeypatch, tmp_path):
+    import sys
+
+    from engine.ai import claude_code
+
+    script = tmp_path / "fake_claude.py"
+    script.write_text(FAKE_CLAUDE, encoding="utf-8")
+    monkeypatch.setattr(claude_code, "find_cli", lambda: "claude")
+    starts = []
+
+    def command(self, cli):
+        starts.append(cli)
+        return [sys.executable, str(script)], None
+
+    monkeypatch.setattr(claude_code.ClaudeCodeProvider, "_session_command", command)
+    p = claude_code.ClaudeCodeProvider()
+    p.warm()
+    try:
+        ctx = AlignContext(1, 8, ["w"])
+        c1 = p.compare(b"A", b"B", ctx, threading.Event(), 20)
+        c2 = p.compare(b"A", b"C", ctx, threading.Event(), 20)
+    finally:
+        p.close()
+    assert len(starts) == 1  # un solo arranque: la sesión sirve todos los intentos
+    assert c1.actions == [{"type": "look", "dx": -120, "dy": 0}] and "text,image,image" in c1.reason
+    assert c2.matched and "turno 2" in c2.reason
+    assert p._session is None
+
+
+def test_claude_session_cancel_kills_process(monkeypatch, tmp_path):
+    import sys
+
+    from engine.ai import claude_code
+
+    script = tmp_path / "slow.py"
+    script.write_text("import sys, time\nfor line in sys.stdin:\n    time.sleep(30)\n", encoding="utf-8")
+    monkeypatch.setattr(claude_code, "find_cli", lambda: "claude")
+    monkeypatch.setattr(claude_code.ClaudeCodeProvider, "_session_command",
+                        lambda self, cli: ([sys.executable, str(script)], None))
+    p = claude_code.ClaudeCodeProvider()
+    cancel = threading.Event()
+    threading.Timer(0.5, cancel.set).start()
+    with pytest.raises(base.Cancelled):
+        p.compare(b"A", b"B", AlignContext(1, 8, ["w"]), cancel, 20)
+    assert p._session is not None and not p._session.alive()
+    p.close()

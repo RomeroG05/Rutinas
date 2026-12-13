@@ -238,10 +238,8 @@ function ProviderCard({
 }
 
 const CLAUDE_MODELS = [
-  { id: "", name: "El de Claude Code (recomendado)" },
-  { id: "haiku", name: "Haiku · el más rápido" },
-  { id: "sonnet", name: "Sonnet" },
-  { id: "opus", name: "Opus · el más preciso" },
+  { id: "", name: "Rápido · Sonnet (recomendado)" },
+  { id: "opus", name: "Preciso · Opus (más lento)" },
 ];
 
 export function AiSettings({
@@ -330,7 +328,9 @@ export function AiSettings({
         ))}
         {value && !options.some((m) => m.id === value) && <option value={value}>{value}</option>}
       </select>
-      <span className="hint">Un modelo rápido tarda menos en cada intento; uno preciso acierta más en escenas difíciles.</span>
+      <span className="hint">
+        La IA solo se usa si el personaje está en otro sitio: la cámara se alinea sola en tu PC, sin IA.
+      </span>
     </div>
   );
 
@@ -344,9 +344,10 @@ export function AiSettings({
       </div>
       <div className="panel-body">
         <p className="hint">
-          Opcional, para rutinas de juegos. Antes de repetir, la IA compara la pantalla con cómo empezó la grabación y
-          mueve al personaje y la cámara hasta el mismo sitio. Se conecta con tu cuenta a través de la aplicación de cada
-          servicio, sin claves. En cada intento solo se envían dos capturas del monitor del juego.
+          Opcional, para rutinas de juegos. Antes de repetir, Rutinas compara la pantalla con cómo empezó la grabación.
+          La cámara se alinea en tu PC en menos de un segundo; solo si el personaje está en otro sitio se pregunta a la
+          IA, que se conecta con tu cuenta a través de su aplicación, sin claves. A la IA solo se envían dos capturas
+          del monitor del juego.
         </p>
 
         <ProviderCard

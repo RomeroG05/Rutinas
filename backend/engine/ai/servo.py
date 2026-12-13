@@ -1,10 +1,17 @@
 """Retorno automático al punto de origen (visual servoing en bucle cerrado).
 
-    capturar → comparar con la referencia (IA) → ejecutar micro-acciones → repetir
+Lo más rápido primero:
 
-hasta que la IA confirme que coincide, se agoten los intentos o el tiempo, o se
-pulse la tecla de parada. Las acciones pasan por un ejecutor (`ActionOutput`),
-así que el bucle no sabe nada de Windows, X11 ni uinput.
+1. **Giro conocido** (desde la 2.ª vuelta): se deshace el giro neto de la rutina.
+2. **Cámara en local** (`vision.CameraServo`): correlación de fase y giro exacto, en
+   décimas de segundo. Si después la escena ya se parece a la del inicio, se acabó:
+   ni una llamada a la IA.
+3. **IA** solo si el personaje está en otro sitio (o el giro era enorme):
+   capturar → comparar (IA) → micro-acciones → re-alinear la cámara en local → comprobar
+   en local si ya coincide (sin gastar otra llamada en confirmarlo).
+
+Las acciones pasan por un ejecutor (`ActionOutput`), así que el bucle no sabe nada de
+Windows, X11 ni uinput.
 """
 from __future__ import annotations
 
@@ -19,9 +26,11 @@ from .base import AlignContext, Cancelled, Correction, ProviderError, VisionAgen
 log = logging.getLogger("engine")
 
 MATCH_CONFIDENCE = 0.6
-SETTLE = 0.35        # s: dejar que el juego termine de mover la cámara antes de la siguiente captura
-LOOK_CHUNK = 40      # cuentas por envío: giros suaves, como un ratón de verdad
-LOOK_INTERVAL = 0.004
+SETTLE = 0.25        # s: tras caminar, dejar que el personaje se pare antes de capturar
+SETTLE_LOOK = 0.1    # s: tras girar, basta con que el juego pinte un par de imágenes
+LOOK_CHUNK = 120     # cuentas por envío: giros rápidos pero sin saltos enormes
+LOOK_INTERVAL = 0.002
+AI_IMAGE_WIDTH = 768  # imágenes más pequeñas = menos tokens = respuesta antes
 
 
 class ActionOutput(Protocol):
@@ -46,7 +55,8 @@ class Realigner:
     def __init__(self, provider: VisionAgentProvider, output: ActionOutput, capture: Callable[[], bytes],
                  anchor: bytes, allowed_keys: list[str], *, max_attempts: int = 8, timeout: float = 120.0,
                  cancel: threading.Event, on_progress: Callable[[dict], None] = lambda d: None,
-                 look_hint: str = "", sleep: Callable[[float], None] | None = None):
+                 look_hint: str = "", sleep: Callable[[float], None] | None = None,
+                 vision=None, calib=None, pre_look: tuple[int, int] = (0, 0)):
         self.provider = provider
         self.out = output
         self.capture = capture
@@ -58,6 +68,18 @@ class Realigner:
         self.on_progress = on_progress
         self.look_hint = look_hint
         self._sleep = sleep or self._cancellable_sleep
+        self.vision = vision          # vision.Vision o None (sin numpy o sin captura de inicio)
+        self.calib = calib            # vision.Calibration, compartida entre vueltas
+        self.pre_look = pre_look
+        self.servo = None
+        self.ai_calls = 0
+        if vision is not None:
+            from .vision import Calibration, CameraServo
+
+            self.calib = calib or Calibration()
+            self.servo = CameraServo(vision, self.calib, self.capture, self._look,
+                                     lambda: self._sleep(SETTLE_LOOK))
+        self._anchor_small = None
 
     def _cancellable_sleep(self, seconds: float) -> None:
         if self.cancel.wait(seconds):
@@ -68,31 +90,88 @@ class Realigner:
             "attempt": attempt, "max": self.max_attempts, "provider": self.provider.label,
             "state": state, "message": message[:200]}})
 
+    # -- vía rápida, en local ------------------------------------------------
+    def _camera(self):
+        """Alinea la cámara en local. Devuelve el resultado o None si no hay visión."""
+        if self.servo is None:
+            return None
+        try:
+            res = self.servo.align()
+        except Cancelled:
+            raise
+        except Exception:  # la visión local nunca debe impedir el retorno con IA
+            log.exception("Alineación local de la cámara")
+            return None
+        log.info("Cámara en local: ok=%s perdido=%s iter=%d parecido=%.2f desplazamiento=(%.1f, %.1f) pico=%.2f",
+                 res.ok, res.lost, res.iterations, res.score, res.shift.dx, res.shift.dy, res.shift.peak)
+        return res
+
+    def _at_origin(self, cam) -> bool:
+        return cam is not None and cam.ok and cam.score >= self.vision.threshold
+
+    def _done(self, t0: float, attempt: int, history: list[dict]) -> RealignResult:
+        took = time.monotonic() - t0
+        how = "sin usar la IA" if self.ai_calls == 0 else (
+            "con 1 consulta a la IA" if self.ai_calls == 1 else f"con {self.ai_calls} consultas a la IA")
+        msg = f"En el punto de inicio en {took:.1f} s, {how}."
+        self._report(attempt, msg, "aligned")
+        return RealignResult("aligned", attempt, msg, history)
+
+    def _ai_images(self, shot) -> tuple[bytes, bytes]:
+        from .base import shrink_jpeg
+
+        if self._anchor_small is None:
+            self._anchor_small = shrink_jpeg(self.anchor, AI_IMAGE_WIDTH)
+        return self._anchor_small, shrink_jpeg(shot, AI_IMAGE_WIDTH)
+
     def run(self) -> RealignResult:
-        deadline = time.monotonic() + self.timeout
+        t0 = time.monotonic()
+        deadline = t0 + self.timeout
         history: list[dict] = []
         attempt = 0
+        cam = None
         try:
+            if any(self.pre_look):
+                self._report(0, "Deshaciendo el giro de la vuelta anterior…", "camera")
+                self._look(*self.pre_look)
+                self._sleep(SETTLE_LOOK)
+            if self.servo is not None:
+                self._report(0, "Alineando la cámara…", "camera")
+                cam = self._camera()
+                if self._at_origin(cam):
+                    return self._done(t0, 0, history)
             while attempt < self.max_attempts:
                 attempt += 1
                 remaining = deadline - time.monotonic()
                 if remaining <= 5:
                     return RealignResult("timeout", attempt - 1, "Se acabó el tiempo para volver al inicio.", history)
-                self._report(attempt, "Comparando con el punto de inicio…", "thinking")
-                current = self.capture()
-                ctx = AlignContext(attempt, self.max_attempts, self.allowed_keys, history, self.look_hint)
-                corr = self.provider.compare(self.anchor, current, ctx, self.cancel, timeout=remaining)
+                self._report(attempt, "La IA está comparando con el punto de inicio…", "thinking")
+                anchor, current = self._ai_images(self.capture())
+                hint = self.look_hint
+                if cam is not None and cam.ok:
+                    hint = ("The camera orientation has ALREADY been aligned precisely by local image registration. "
+                            "The difference is the character's position: use movement keys; only use look if the "
+                            "view is obviously rotated. " + hint)
+                ctx = AlignContext(attempt, self.max_attempts, self.allowed_keys, history, hint)
+                self.ai_calls += 1
+                corr = self.provider.compare(anchor, current, ctx, self.cancel, timeout=remaining)
                 log.info("Retorno con IA %d/%d: %s", attempt, self.max_attempts, corr.as_dict())
                 history.append({"attempt": attempt, "reason": corr.reason, "matched": corr.matched,
                                 "confidence": corr.confidence, "actions": corr.actions})
                 if corr.matched and corr.confidence >= MATCH_CONFIDENCE:
-                    self._report(attempt, corr.reason or "En el punto de inicio.", "aligned")
-                    return RealignResult("aligned", attempt, corr.reason or "En el punto de inicio.", history)
+                    if self.servo is not None:  # remate fino de la cámara, en local
+                        self._camera()
+                    return self._done(t0, attempt, history)
                 if not corr.actions:
                     return RealignResult("gave_up", attempt, corr.reason or "La IA no supo cómo volver.", history)
                 self._report(attempt, corr.reason or "Corrigiendo posición…", "moving")
                 self._execute(corr)
                 self._sleep(SETTLE)
+                if self.servo is not None:
+                    # Tras moverse: cámara en local y comprobación local; sin gastar otra llamada.
+                    cam = self._camera()
+                    if self._at_origin(cam):
+                        return self._done(t0, attempt, history)
             return RealignResult("gave_up", attempt, f"No coincidió tras {attempt} intentos.", history)
         except Cancelled:
             return RealignResult("cancelled", attempt, "Detenido.", history)

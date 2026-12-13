@@ -34,7 +34,9 @@ export function PlayBar({ status, stopKey, onStop }: { status: EngineStatus; sto
             : p.phase === "pause"
               ? `Pausa antes de la vuelta ${iteration}`
               : p.phase === "realign" && p.realign
-                ? `Volviendo al punto de inicio con ${p.realign.provider} · intento ${p.realign.attempt} de ${p.realign.max} · ${p.realign.message}`
+                ? p.realign.attempt > 0 && p.realign.state !== "aligned"
+                  ? `Volviendo al punto de inicio con ${p.realign.provider} · intento ${p.realign.attempt} de ${p.realign.max} · ${p.realign.message}`
+                  : `Volviendo al punto de inicio · ${p.realign.message}`
                 : `Vuelta ${iteration}${repeat === 0 ? " · sin fin" : ` de ${repeat}`} · paso ${idx} de ${total}`}
         </div>
       </div>

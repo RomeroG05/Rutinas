@@ -423,11 +423,87 @@ class Runtime:
         st = provider.status()
         if not st.configured:
             raise ValueError(f"{provider.label}: {st.detail}")
+        provider.warm()  # la CLI arranca ya, durante la cuenta atrás
+        vision, calib = self._local_vision(routine, anchor, meta)
+        net_look = sum(int(p.get("dx", 0)) for s in routine.steps if s.get("type") == "look"
+                       for p in (s.get("path") or []))
         return RealignPlan(
             provider=provider, anchor=anchor, region=(mon["x"], mon["y"], mon["width"], mon["height"]),
             each=bool(opts.get("ai_each")), max_attempts=settings.ai_max_attempts, timeout=float(settings.ai_timeout),
             allowed_keys=allowed_keys_from_steps(routine.steps), look_hint=look_hint_from_steps(routine.steps),
+            vision=vision, calib=calib, net_look=net_look,
         )
+
+    @staticmethod
+    def _local_vision(routine, anchor: bytes, meta: dict):
+        """Visión local para alinear la cámara sin IA. Usa el vídeo de la grabación para saber
+        qué partes de la pantalla son HUD (nunca cambian) y cuánto se parece «estar en el inicio».
+        Devuelve (None, None) si no se puede (por ejemplo, sin numpy): entonces decide solo la IA."""
+        try:
+            from engine.ai import vision as V
+        except Exception:
+            return None, None
+        try:
+            store = media.store(routine.id)
+            idx = store.index()
+            frames, still = [], []
+            if idx and idx.get("frames"):
+                crop = None
+                vr, ar = idx.get("region"), meta.get("region")
+                if vr and ar and vr != ar:
+                    # El vídeo abarca más que el monitor del juego: recortar a esa zona.
+                    if ar[0] >= vr[0] and ar[1] >= vr[1] and ar[0] + ar[2] <= vr[0] + vr[2] \
+                            and ar[1] + ar[3] <= vr[1] + vr[3]:
+                        crop = ar
+                    else:
+                        idx = None
+                if idx:
+                    from io import BytesIO
+
+                    from PIL import Image
+
+                    n = len(idx["frames"])
+                    first_rt = min((s["rt"] for s in routine.steps if isinstance(s.get("rt"), (int, float))),
+                                   default=0.5)
+                    picks = sorted(set(range(0, n, max(1, n // 24))))
+                    for i in picks:
+                        data = store.frame(i)
+                        if not data:
+                            continue
+                        img = Image.open(BytesIO(data))
+                        if crop:
+                            sx, sy = img.width / vr[2], img.height / vr[3]
+                            img = img.crop((round((crop[0] - vr[0]) * sx), round((crop[1] - vr[1]) * sy),
+                                            round((crop[0] - vr[0] + crop[2]) * sx),
+                                            round((crop[1] - vr[1] + crop[3]) * sy)))
+                        g = V.to_gray(img)
+                        frames.append(g)
+                        if idx["frames"][i][0] <= min(first_rt, 0.6):
+                            still.append(g)
+            ref_shape = V.to_gray(anchor).shape
+            frames = [f for f in frames if f.shape == ref_shape]
+            still = [f for f in still if f.shape == ref_shape]
+            vision = V.Vision(anchor, V.static_mask(frames))
+            vision.threshold = V.threshold_from_frames(vision, still)
+            return vision, V.Calibration.from_dict(meta.get("calib"))
+        except Exception:
+            log.exception("No se pudo preparar la visión local")
+            return None, None
+
+    @staticmethod
+    def _save_calibration(routine_id: int, plan) -> None:
+        """Guarda la calibración cuentas → píxeles para que la próxima vez no haga falta medirla."""
+        calib = getattr(plan, "calib", None)
+        if calib is None or (calib.kx is None and calib.ky is None):
+            return
+        path = media.routine_dir(routine_id) / "anchor.json"
+        try:
+            meta = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if meta.get("calib") != calib.as_dict():
+            meta["calib"] = calib.as_dict()
+            path.write_text(json.dumps(meta), encoding="utf-8")
 
     def _on_progress(self, data: dict):
         with self._lock:
@@ -461,6 +537,12 @@ class Runtime:
             log.exception("Error en la reproducción")
             status, error = "error", str(exc)
         finally:
+            if plan is not None:
+                try:
+                    plan.provider.close()
+                    self._save_calibration(routine_id, plan)
+                except Exception:
+                    log.exception("Al cerrar el retorno con IA")
             now = timezone.now()
             RunLog.objects.filter(pk=self.run_id).update(
                 status=status, error=error or ("\n".join(notes)), iterations=iterations, finished_at=now)

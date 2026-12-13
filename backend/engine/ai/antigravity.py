@@ -209,3 +209,10 @@ class GeminiAuto(VisionAgentProvider):
 
     def compare(self, anchor_jpeg, current_jpeg, ctx, cancel, timeout) -> Correction:
         return self._pick().compare(anchor_jpeg, current_jpeg, ctx, cancel, timeout)
+
+    def warm(self) -> None:
+        self._pick().warm()
+
+    def close(self) -> None:
+        self.app.close()
+        self.api.close()

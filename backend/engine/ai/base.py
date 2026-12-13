@@ -74,9 +74,37 @@ class ProviderStatus:
                 "detail": self.detail, "auth": self.auth, **self.extra}
 
 
+def shrink_jpeg(data, width: int, quality: int = 75) -> bytes:
+    """Imagen (JPEG o Pillow) → JPEG de como mucho `width` de ancho, para enviar a la IA."""
+    import io
+
+    from PIL import Image
+
+    if isinstance(data, (bytes, bytearray)):
+        try:
+            img = Image.open(io.BytesIO(data))
+        except Exception:
+            return bytes(data)  # no es una imagen que se pueda reducir: se envía tal cual
+        if img.width <= width:
+            return bytes(data)
+    else:
+        img = data
+    if img.width > width:
+        img = img.resize((width, max(1, round(img.height * width / img.width))), Image.BILINEAR)
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, "JPEG", quality=quality)
+    return buf.getvalue()
+
+
 class VisionAgentProvider(ABC):
     id: str = ""
     label: str = ""
+
+    def warm(self) -> None:
+        """Prepara el motor antes de que haga falta (p. ej. arrancar la CLI). Opcional."""
+
+    def close(self) -> None:
+        """Libera lo que `warm` o `compare` dejaron abierto. Opcional."""
 
     @abstractmethod
     def status(self) -> ProviderStatus:
