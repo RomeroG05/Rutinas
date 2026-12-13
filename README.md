@@ -229,6 +229,8 @@ Para repetir una rutina de juego, el personaje tiene que empezar mirando al mism
 - Aunque el personaje haya quedado algo más adelante o más atrás, la cámara se alinea bien: Rutinas compara la escena a varias distancias.
 - Si la vista ha cambiado tanto que no se puede reconocer, no gira a ciegas: deja la cámara como estaba y te avisa al terminar.
 
+<img src="docs/capturas/14-ia-inicio.png" alt="Opciones de una rutina de juego: interruptores «Cámara como al empezar en cada vuelta» y «Volver también al mismo sitio con IA», miniatura del punto de inicio, selector Claude Code o Gemini e interruptor «Antes de cada vuelta»" width="372">
+
 ### Volver al punto de inicio con IA (opcional)
 
 Si además el personaje acaba en otro sitio, activa **Volver también al mismo sitio con IA**:
@@ -236,7 +238,6 @@ Si además el personaje acaba en otro sitio, activa **Volver también al mismo s
 1. **Cámara, en tu PC y sin IA** (menos de 1 s), como en el apartado anterior. Si la escena ya coincide, no se llama a la IA.
 2. **IA, solo si el personaje está en otro sitio**: Claude o Gemini mira las dos capturas y camina hasta el punto de inicio. Después de cada movimiento, la comprobación vuelve a ser local, sin gastar otra consulta.
 
-![Opciones de una rutina de juego: interruptor «Volver al punto de inicio con IA», miniatura del punto de inicio, selector Claude Code o Gemini e interruptor «Antes de cada vuelta»](docs/capturas/14-ia-inicio.png)
 
 1. En **Ajustes → Volver al inicio con IA**, conecta al menos un servicio con tu cuenta, sin claves. Cada uno se conecta a través de su aplicación:
    - **Claude**, con la aplicación [Claude Code](https://claude.com/claude-code).
@@ -301,6 +302,8 @@ En **Ajustes → Este equipo**, pulsa **Buscar actualizaciones**. Rutinas consul
 - **Instalada en Windows o con el .deb:** muestra la versión nueva y **Actualizar ahora** descarga el instalador de GitHub, comprueba su huella SHA-256, lo instala y vuelve a abrir Rutinas. En Linux, el sistema pide tu contraseña en su propia ventana.
 - **Desde el código (git):** muestra los cambios nuevos de la rama `main` y **Actualizar ahora** hace `git pull --ff-only`, instala las dependencias si cambiaron y reinicia. Si tienes cambios propios sin guardar, no los toca y te lo dice.
 - **Versión portable:** te lleva a la página de descarga.
+
+<img src="docs/capturas/17-actualizaciones.png" alt="Ajustes, Este equipo: Rutinas 1.1.0 instalada en Windows, botón Buscar actualizaciones y aviso «Hay una versión nueva: Rutinas 1.2.0» con Actualizar ahora y Ver en GitHub" width="566">
 
 Nada se instala sin que lo confirmes, y no se puede actualizar mientras se graba o se reproduce una rutina.
 
