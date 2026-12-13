@@ -1,0 +1,648 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T04:26:50+00:00",
+  "title": "Design System: Rutinas",
+  "extensions": {
+    "colorMeta": {
+      "rust": {
+        "role": "primary",
+        "displayName": "Pianola Rust",
+        "canonical": "#b4442c",
+        "tonalRamp": [
+          "#1b0301",
+          "#460f04",
+          "#761f0c",
+          "#a5361e",
+          "#cc5a41",
+          "#f47e64",
+          "#ffac96",
+          "#ffdbcb"
+        ]
+      },
+      "rust-deep": {
+        "role": "primary",
+        "displayName": "Deep Rust",
+        "canonical": "#923522",
+        "tonalRamp": [
+          "#190402",
+          "#42140a",
+          "#702718",
+          "#9d3f2c",
+          "#c3624d",
+          "#eb856e",
+          "#ffb19e",
+          "#ffded0"
+        ]
+      },
+      "rust-wash": {
+        "role": "primary",
+        "displayName": "Rust Wash",
+        "canonical": "#ecd2bf",
+        "tonalRamp": [
+          "#0f0a06",
+          "#2d231a",
+          "#4f3e31",
+          "#725c4b",
+          "#957d6c",
+          "#b8a08e",
+          "#d9c5b6",
+          "#faebe1"
+        ]
+      },
+      "rust-ink": {
+        "role": "primary",
+        "displayName": "Rust Ink",
+        "canonical": "#5e2416",
+        "tonalRamp": [
+          "#150704",
+          "#3a1b14",
+          "#633227",
+          "#8c4d3e",
+          "#b16f5e",
+          "#d6917f",
+          "#f3baab",
+          "#ffe4d9"
+        ]
+      },
+      "felt": {
+        "role": "secondary",
+        "displayName": "Felt Green",
+        "canonical": "#4c6b5a",
+        "tonalRamp": [
+          "#060d09",
+          "#1a2921",
+          "#30483b",
+          "#4a6958",
+          "#6b8b79",
+          "#8dae9b",
+          "#b6d1c1",
+          "#e1f4e9"
+        ]
+      },
+      "felt-deep": {
+        "role": "secondary",
+        "displayName": "Deep Felt",
+        "canonical": "#3b5546",
+        "tonalRamp": [
+          "#070d09",
+          "#1b2921",
+          "#33483c",
+          "#4e6859",
+          "#6e8a7a",
+          "#90ad9c",
+          "#b9d0c2",
+          "#e3f3e9"
+        ]
+      },
+      "felt-wash": {
+        "role": "secondary",
+        "displayName": "Felt Wash",
+        "canonical": "#d3dcc8",
+        "tonalRamp": [
+          "#0a0c08",
+          "#23271e",
+          "#3f4437",
+          "#5d6453",
+          "#7e8673",
+          "#a0a996",
+          "#c5ccbd",
+          "#ecf1e6"
+        ]
+      },
+      "felt-ink": {
+        "role": "secondary",
+        "displayName": "Felt Ink",
+        "canonical": "#233a2e",
+        "tonalRamp": [
+          "#070d09",
+          "#1c2822",
+          "#34473d",
+          "#4f685a",
+          "#70897b",
+          "#92ac9e",
+          "#bacfc3",
+          "#e4f3ea"
+        ]
+      },
+      "kraft": {
+        "role": "neutral",
+        "displayName": "Kraft Roll",
+        "canonical": "#d9c7a3",
+        "tonalRamp": [
+          "#0e0b04",
+          "#2c2414",
+          "#4d4027",
+          "#6f5f3e",
+          "#91805e",
+          "#b4a380",
+          "#d6c8ab",
+          "#f7edda"
+        ]
+      },
+      "kraft-deep": {
+        "role": "neutral",
+        "displayName": "Deep Kraft",
+        "canonical": "#cdb98f",
+        "tonalRamp": [
+          "#0f0b03",
+          "#2d2410",
+          "#4e4022",
+          "#715f38",
+          "#938058",
+          "#b6a379",
+          "#d7c7a6",
+          "#f9edd6"
+        ]
+      },
+      "kraft-line": {
+        "role": "neutral",
+        "displayName": "Kraft Line",
+        "canonical": "#bfa97c",
+        "tonalRamp": [
+          "#0f0a03",
+          "#2d240e",
+          "#4f401e",
+          "#725e33",
+          "#958054",
+          "#b8a276",
+          "#d9c7a3",
+          "#faedd4"
+        ]
+      },
+      "leaf": {
+        "role": "neutral",
+        "displayName": "Paper Leaf",
+        "canonical": "#f1e7d0",
+        "tonalRamp": [
+          "#0d0b07",
+          "#29251b",
+          "#484132",
+          "#69604c",
+          "#8b826d",
+          "#aea48f",
+          "#d0c8b7",
+          "#f3eee2"
+        ]
+      },
+      "leaf-hover": {
+        "role": "neutral",
+        "displayName": "Leaf Hover",
+        "canonical": "#f7efdc",
+        "tonalRamp": [
+          "#0d0b07",
+          "#28251d",
+          "#474235",
+          "#686150",
+          "#898271",
+          "#aca493",
+          "#cfc9ba",
+          "#f2eee4"
+        ]
+      },
+      "leaf-2": {
+        "role": "neutral",
+        "displayName": "Second Leaf",
+        "canonical": "#e8dbbd",
+        "tonalRamp": [
+          "#0e0b05",
+          "#2a2417",
+          "#4a412d",
+          "#6b6045",
+          "#8d8166",
+          "#b0a487",
+          "#d2c8b1",
+          "#f5eede"
+        ]
+      },
+      "leaf-line": {
+        "role": "neutral",
+        "displayName": "Leaf Line",
+        "canonical": "#d8c7a2",
+        "tonalRamp": [
+          "#0e0b04",
+          "#2c2413",
+          "#4c4026",
+          "#6f5f3e",
+          "#90815e",
+          "#b4a37f",
+          "#d5c8ab",
+          "#f7eed9"
+        ]
+      },
+      "field-paper": {
+        "role": "neutral",
+        "displayName": "Field Paper",
+        "canonical": "#fbf6ea",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272520",
+          "#45423a",
+          "#656157",
+          "#868277",
+          "#a9a599",
+          "#cdc9c0",
+          "#f1eee8"
+        ]
+      },
+      "wood": {
+        "role": "neutral",
+        "displayName": "Fallboard Wood",
+        "canonical": "#2a1f1a",
+        "tonalRamp": [
+          "#0e0a09",
+          "#2a2321",
+          "#4a403b",
+          "#6b5e58",
+          "#8d7f79",
+          "#b0a29b",
+          "#d2c6c1",
+          "#f5ece9"
+        ]
+      },
+      "wood-2": {
+        "role": "neutral",
+        "displayName": "Wood Hover",
+        "canonical": "#3a2c24",
+        "tonalRamp": [
+          "#0e0a08",
+          "#2b231f",
+          "#4b3f38",
+          "#6d5d55",
+          "#8f7e75",
+          "#b3a197",
+          "#d4c6be",
+          "#f6ece6"
+        ]
+      },
+      "wood-3": {
+        "role": "neutral",
+        "displayName": "Wood Raised",
+        "canonical": "#4a382d",
+        "tonalRamp": [
+          "#0f0a07",
+          "#2c231d",
+          "#4d3e35",
+          "#705d51",
+          "#927e71",
+          "#b6a093",
+          "#d7c5bb",
+          "#f8ece4"
+        ]
+      },
+      "wood-text": {
+        "role": "neutral",
+        "displayName": "Wood Text",
+        "canonical": "#ede2c8",
+        "tonalRamp": [
+          "#0d0b06",
+          "#292519",
+          "#494130",
+          "#6a604a",
+          "#8b816a",
+          "#afa48c",
+          "#d1c8b4",
+          "#f4eee0"
+        ]
+      },
+      "wood-muted": {
+        "role": "neutral",
+        "displayName": "Wood Muted",
+        "canonical": "#bba786",
+        "tonalRamp": [
+          "#0f0a04",
+          "#2d2414",
+          "#4e4028",
+          "#715e40",
+          "#937f60",
+          "#b6a281",
+          "#d7c7ac",
+          "#f8edda"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Sepia Ink",
+        "canonical": "#2a1f1a",
+        "tonalRamp": [
+          "#0e0a09",
+          "#2a2321",
+          "#4a403b",
+          "#6b5e58",
+          "#8d7f79",
+          "#b0a29b",
+          "#d2c6c1",
+          "#f5ece9"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Sepia Ink Secondary",
+        "canonical": "#57432f",
+        "tonalRamp": [
+          "#0f0a06",
+          "#2d2319",
+          "#4f3f2f",
+          "#725d48",
+          "#947e68",
+          "#b8a08a",
+          "#d9c5b3",
+          "#f9ecdf"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Sepia Ink Tertiary",
+        "canonical": "#6b5541",
+        "tonalRamp": [
+          "#0f0a06",
+          "#2e2319",
+          "#4f3e2f",
+          "#735c48",
+          "#957d68",
+          "#b9a08a",
+          "#d9c5b3",
+          "#faecdf"
+        ]
+      },
+      "hole": {
+        "role": "neutral",
+        "displayName": "Punched Hole",
+        "canonical": "#2a1f1a",
+        "tonalRamp": [
+          "#0e0a09",
+          "#2a2321",
+          "#4a403b",
+          "#6b5e58",
+          "#8d7f79",
+          "#b0a29b",
+          "#d2c6c1",
+          "#f5ece9"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The recording countdown numeral only, in rust, tabular."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles, the editable routine title, empty-state and recording-card headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Shelf heading, dialog headings, recording stat values."
+      },
+      "title-sm": {
+        "displayName": "Title Small",
+        "purpose": "Panel headings, step numbers, large-button labels."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text and controls; buttons set it at 600."
+      },
+      "body-sm": {
+        "displayName": "Body Small",
+        "purpose": "Meta lines, field labels, hints, step details, chips."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase timeline lane names and table column headers only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "leaf",
+        "value": "0 1px 0 rgba(42, 31, 26, 0.06), 0 3px 10px -4px rgba(42, 31, 26, 0.28)",
+        "purpose": "Every paper card and panel at rest."
+      },
+      {
+        "name": "lift",
+        "value": "0 2px 0 rgba(42, 31, 26, 0.06), 0 10px 24px -10px rgba(42, 31, 26, 0.45)",
+        "purpose": "Hovered or selected roll card, menus, tooltips."
+      },
+      {
+        "name": "punch",
+        "value": "inset 0 1.5px 1.5px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 252, 240, 0.55)",
+        "purpose": "Perforations cut through the paper: slots, map marks, step holes, switch tracks."
+      },
+      {
+        "name": "overlay",
+        "value": "0 30px 60px -20px rgba(0, 0, 0, 0.6)",
+        "purpose": "Dialogs and the recording card."
+      },
+      {
+        "name": "float",
+        "value": "0 14px 30px -12px rgba(0, 0, 0, 0.6)",
+        "purpose": "Save bar and toasts."
+      },
+      {
+        "name": "focus-glow",
+        "value": "0 0 0 3px rgba(180, 68, 44, 0.22)",
+        "purpose": "Focused text fields, with an ink border."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "The single easing for every transition and entrance."
+      },
+      {
+        "name": "duration-control",
+        "value": "140ms-160ms",
+        "purpose": "Buttons, fields, icon buttons, slots."
+      },
+      {
+        "name": "duration-press",
+        "value": "120ms",
+        "purpose": "1px press-down on buttons."
+      },
+      {
+        "name": "duration-lift",
+        "value": "220ms",
+        "purpose": "Roll card lift on hover."
+      },
+      {
+        "name": "duration-enter",
+        "value": "200ms-260ms",
+        "purpose": "Overlay fade, dialog and toast rise, playing band drop, save bar rise, hole punch."
+      },
+      {
+        "name": "playhead",
+        "value": "requestAnimationFrame linear translateX",
+        "purpose": "The only continuous linear motion: the rust tracker bar sweeping the roll."
+      },
+      {
+        "name": "rec-pulse",
+        "value": "1.2s infinite",
+        "purpose": "The recording dot breathing."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms",
+        "purpose": "prefers-reduced-motion collapses all animation and transitions."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "480px"
+      },
+      {
+        "name": "mobile",
+        "value": "760px"
+      },
+      {
+        "name": "single-column",
+        "value": "1100px"
+      },
+      {
+        "name": "container",
+        "value": "1440px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Record Button",
+      "kind": "button",
+      "refersTo": "button-rust",
+      "description": "The rust action that starts or finishes a recording. One per view.",
+      "html": "<button class=\"ds-btn ds-btn-rust\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"currentColor\"/></svg>Grabar nueva rutina</button>",
+      "css": ".ds-btn { --bg: var(--leaf); --fg: var(--ink); --bd: var(--kraft-line); display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 14px; border-radius: var(--r-sm); border: 1px solid var(--bd); background: var(--bg); color: var(--fg); font: 600 0.9375rem/1.45 'Libre Franklin Variable', 'Libre Franklin', system-ui, sans-serif; cursor: pointer; white-space: nowrap; transition: background 160ms var(--ease), border-color 160ms var(--ease), transform 120ms var(--ease); } .ds-btn:hover { --bg: #f7efdc; --bd: var(--ink-3); } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; } .ds-btn-rust { --bg: var(--rust); --fg: #fff; --bd: var(--rust-deep); box-shadow: 0 1px 0 rgba(0,0,0,0.2); } .ds-btn-rust:hover { --bg: var(--rust-deep); --bd: var(--rust-deep); }"
+    },
+    {
+      "name": "Play Button",
+      "kind": "button",
+      "refersTo": "button-felt",
+      "description": "Large felt action that plays the open roll.",
+      "html": "<button class=\"ds-btn ds-btn-felt ds-btn-lg\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 3l14 9-14 9V3z\" fill=\"currentColor\"/></svg>Reproducir</button>",
+      "css": ".ds-btn { --bg: var(--leaf); --fg: var(--ink); --bd: var(--kraft-line); display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 14px; border-radius: var(--r-sm); border: 1px solid var(--bd); background: var(--bg); color: var(--fg); font: 600 0.9375rem/1.45 'Libre Franklin Variable', 'Libre Franklin', system-ui, sans-serif; cursor: pointer; transition: background 160ms var(--ease), border-color 160ms var(--ease), transform 120ms var(--ease); } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; } .ds-btn-felt { --bg: var(--felt); --fg: #fff; --bd: var(--felt-deep); box-shadow: 0 1px 0 rgba(0,0,0,0.2); } .ds-btn-felt:hover { --bg: var(--felt-deep); --bd: var(--felt-deep); } .ds-btn-lg { min-height: 46px; padding: 0 22px; font-size: 1.125rem; border-radius: var(--r-md); }"
+    },
+    {
+      "name": "Paper Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default neutral paper key for secondary actions.",
+      "html": "<button class=\"ds-btn\">Añadir paso</button>",
+      "css": ".ds-btn { --bg: var(--leaf); --fg: var(--ink); --bd: var(--kraft-line); display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; border-radius: var(--r-sm); border: 1px solid var(--bd); background: var(--bg); color: var(--fg); font: 600 0.9375rem/1.45 'Libre Franklin Variable', 'Libre Franklin', system-ui, sans-serif; cursor: pointer; transition: background 160ms var(--ease), border-color 160ms var(--ease), transform 120ms var(--ease); } .ds-btn:hover { --bg: #f7efdc; --bd: var(--ink-3); } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive confirm: rust wash at rest, solid rust on hover.",
+      "html": "<button class=\"ds-btn-danger\">Eliminar rutina</button>",
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 10px; border-radius: var(--r-sm); border: 1px solid #d9a994; background: var(--rust-wash); color: var(--rust-deep); font: 600 0.8125rem/1.45 'Libre Franklin Variable', 'Libre Franklin', system-ui, sans-serif; cursor: pointer; transition: background 160ms var(--ease), color 160ms var(--ease); } .ds-btn-danger:hover { background: var(--rust); color: #fff; border-color: var(--rust-deep); } .ds-btn-danger:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Field-paper input with a label above and a rust focus glow.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Dirección web</span><input class=\"ds-input\" placeholder=\"https://www.youtube.com\"></label>",
+      "css": ".ds-field { display: grid; gap: 6px; font-family: 'Libre Franklin Variable', 'Libre Franklin', system-ui, sans-serif; } .ds-field-label { font-size: 0.8125rem; font-weight: 600; color: var(--ink-2); } .ds-input { width: 100%; min-height: 38px; padding: 7px 11px; border-radius: var(--r-sm); border: 1px solid var(--kraft-line); background: #fbf6ea; color: var(--ink); font: inherit; font-size: 0.9375rem; transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease); } .ds-input::placeholder { color: #7d6650; } .ds-input:hover { border-color: var(--ink-3); } .ds-input:focus-visible { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(180, 68, 44, 0.22); }"
+    },
+    {
+      "name": "Wood Header",
+      "kind": "nav",
+      "refersTo": "topbar",
+      "description": "Sticky fallboard-wood band with brand, sections and the rust record action.",
+      "html": "<header class=\"ds-topbar\"><a class=\"ds-brand\" href=\"#\">Rutinas</a><nav class=\"ds-nav\"><a href=\"#\" aria-current=\"page\">Mis rutinas</a><a href=\"#\">Historial</a><a href=\"#\">Pantallas</a><a href=\"#\">Ajustes</a></nav></header>",
+      "css": ".ds-topbar { display: flex; align-items: center; gap: 28px; padding: 0 32px; height: 64px; background: var(--wood); color: var(--wood-text); box-shadow: 0 1px 0 #120c09, 0 6px 16px -10px rgba(0,0,0,0.6); font-family: 'Libre Franklin Variable', 'Libre Franklin', system-ui, sans-serif; } .ds-brand { font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; color: inherit; text-decoration: none; } .ds-nav { display: flex; gap: 2px; height: 100%; } .ds-nav a { position: relative; display: inline-flex; align-items: center; padding: 0 14px; color: var(--wood-muted); text-decoration: none; font-weight: 600; font-size: 0.9375rem; transition: color 140ms var(--ease), background 140ms var(--ease); } .ds-nav a:hover { color: var(--wood-text); background: var(--wood-2); } .ds-nav a:focus-visible { outline: 2px solid var(--wood-text); outline-offset: 2px; } .ds-nav a[aria-current='page'] { color: var(--wood-text); } .ds-nav a[aria-current='page']::after { content: ''; position: absolute; left: 14px; right: 14px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--rust); }"
+    },
+    {
+      "name": "Run Status Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Capsule status token in run history: completed, error, running.",
+      "html": "<span class=\"ds-chip\" data-s=\"completed\">Completada</span> <span class=\"ds-chip\" data-s=\"error\">Error</span> <span class=\"ds-chip\" data-s=\"running\">En curso</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font: 650 0.8125rem/1.45 'Libre Franklin Variable', 'Libre Franklin', system-ui, sans-serif; background: var(--leaf-2); color: var(--ink-2); } .ds-chip[data-s='completed'] { background: var(--felt-wash); color: #233a2e; } .ds-chip[data-s='error'] { background: var(--rust-wash); color: #5e2416; } .ds-chip[data-s='running'] { background: var(--wood); color: var(--wood-text); }"
+    },
+    {
+      "name": "Roll Card",
+      "kind": "card",
+      "refersTo": "roll-card",
+      "description": "A routine on the shelf: paper leaf with name, tabular meta, mini roll and felt quick-play disc.",
+      "html": "<article class=\"ds-roll\"><span class=\"ds-roll-name\">Música por la mañana</span><div class=\"ds-roll-meta\">6 pasos · 14 s</div><svg class=\"ds-roll-mini\" viewBox=\"0 0 200 34\" preserveAspectRatio=\"none\" aria-hidden=\"true\"><rect x=\"4\" y=\"5\" width=\"18\" height=\"6\" rx=\"3\" fill=\"#2a1f1a\"/><rect x=\"40\" y=\"14\" width=\"46\" height=\"6\" rx=\"3\" fill=\"#2a1f1a\"/><rect x=\"92\" y=\"23\" width=\"40\" height=\"6\" rx=\"3\" fill=\"#3b5546\"/><rect x=\"140\" y=\"5\" width=\"10\" height=\"6\" rx=\"3\" fill=\"#2a1f1a\"/></svg><div class=\"ds-roll-foot\">Aún sin reproducir</div><button class=\"ds-quick\" aria-label=\"Reproducir\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><path d=\"M6 3l14 9-14 9V3z\" fill=\"currentColor\"/></svg></button></article>",
+      "css": ".ds-roll { position: relative; width: 236px; padding: 14px 14px 12px; border-radius: var(--r-md); background: var(--leaf); color: var(--ink); border: 1px solid transparent; box-shadow: var(--shadow-leaf); font-family: 'Libre Franklin Variable', 'Libre Franklin', system-ui, sans-serif; transition: transform 220ms var(--ease), box-shadow 220ms var(--ease); } .ds-roll:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); } .ds-roll-name { display: block; font-weight: 700; font-size: 0.9375rem; margin-right: 34px; } .ds-roll-meta { font-size: 0.8125rem; color: var(--ink-2); margin-top: 2px; font-variant-numeric: tabular-nums; } .ds-roll-mini { display: block; margin: 12px 0 8px; width: 100%; height: 34px; border-radius: 4px; background: var(--leaf-2); } .ds-roll-foot { font-size: 0.75rem; color: var(--ink-3); } .ds-quick { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; border: 0; background: var(--felt); color: #fff; cursor: pointer; transition: transform 160ms var(--ease), background 160ms var(--ease); } .ds-quick:hover { background: var(--felt-deep); transform: scale(1.08); } .ds-quick:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }"
+    },
+    {
+      "name": "Timeline Roll",
+      "kind": "custom",
+      "refersTo": "slot",
+      "description": "Signature: the punched roll with sprocket edges, capsule slots by time, and the rust playhead.",
+      "html": "<div class=\"ds-sheet\"><div class=\"ds-lane\"><button class=\"ds-slot\" style=\"left:20px;width:40px\" aria-label=\"Paso 1\"></button><button class=\"ds-slot\" data-current=\"true\" style=\"left:150px;width:24px\" aria-label=\"Paso 3\"></button></div><div class=\"ds-lane\"><button class=\"ds-slot\" style=\"left:80px;width:60px\" aria-label=\"Paso 2\"></button></div><div class=\"ds-lane\"><button class=\"ds-slot\" data-lane=\"2\" style=\"left:190px;width:90px\" aria-label=\"Paso 4\"></button></div><i class=\"ds-playhead\" style=\"left:162px\"></i></div>",
+      "css": ".ds-sheet { position: relative; padding: 20px 18px 22px; border-radius: var(--r-md); background: var(--leaf); border: 1px solid var(--ink-3); box-shadow: var(--shadow-leaf); } .ds-sheet::before, .ds-sheet::after { content: ''; position: absolute; left: 14px; right: 14px; height: 6px; background: radial-gradient(circle at 3px 3px, var(--kraft-deep) 2.4px, transparent 2.8px) 0 0 / 14px 6px repeat-x; } .ds-sheet::before { top: 7px; } .ds-sheet::after { bottom: 8px; } .ds-lane { position: relative; height: 46px; border-bottom: 1px dashed var(--leaf-line); } .ds-lane:last-of-type { border-bottom: 0; } .ds-slot { position: absolute; top: 12px; height: 22px; min-width: 14px; border: 0; padding: 0; border-radius: 999px; background: var(--hole); box-shadow: var(--punch); cursor: pointer; transition: background 160ms var(--ease), transform 160ms var(--ease); } .ds-slot[data-lane='2'] { background: var(--felt-deep); } .ds-slot:hover { background: var(--ink-3); transform: scaleY(1.15); } .ds-slot:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; } .ds-slot[data-current='true'] { background: var(--felt); transform: scaleY(1.2); box-shadow: var(--punch), 0 0 0 3px var(--felt-wash); } .ds-playhead { position: absolute; top: 14px; bottom: 16px; width: 2px; background: var(--rust); pointer-events: none; } .ds-playhead::before { content: ''; position: absolute; top: 0; left: -6px; width: 14px; height: 10px; border-radius: 3px; background: var(--rust); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Rollo de pianola",
+    "overview": "A routine is a player-piano roll. Recording punches it; playback lets it play itself. The whole interface is built from the materials of that instrument: kraft roll paper as the ground, lighter paper leaves laid on it as cards, a dark fallboard-wood band carrying the app chrome, sepia ink for every word, and holes punched through the paper wherever a step or a moment is marked. The timeline is not a chart dressed up as a roll: it is the roll, with lanes for Ratón, Teclado and Esperas, capsule perforations placed by time, sprocket holes along both edges, and a rust tracker bar that sweeps across while the routine plays.\n\nDensity is calm and operational. The user is a non-technical person who must always know what will happen and how to stop it, so the surface favors large hit targets (38px default controls, 46px primary actions), plain Spanish labels, tabular numerals for every time, and exactly two chromatic voices: rust for what punches or interrupts, felt green for what plays itself. Everything else is paper, wood and ink.\n\nThe system refuses the category default for this kind of tool: a grey settings table with a blue accent and floating white cards.",
+    "keyCharacteristics": [
+      "Warm, tinted neutrals derived from kraft paper; no grey and no pure-white surfaces.",
+      "Two accents with fixed meanings: rust (record, playhead, destructive, alert, \"you are here\") and felt (play, playing, waits, done).",
+      "One typeface, Libre Franklin, carried by weight (400 to 800) and tight negative tracking on headings.",
+      "Perforations as the recurring form: pill capsules with an inset \"punch\" shadow.",
+      "Paper leaves lift on hover; wood chrome is the only dark surface."
+    ],
+    "rules": [
+      {
+        "name": "The Two Inks Rule",
+        "body": "Rust means \"this punches or interrupts\": recording, the playhead, destruction, alerts, and the marker of where you are. Felt means \"this plays by itself\": play, playing, waits, done. No other hue appears, and neither accent is ever decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The No White Leaf Rule",
+        "body": "Cards, panels and dialogs are paper leaves on kraft (leaf), never white boxes. Pure white appears only as text on rust or felt fills.",
+        "section": "colors"
+      },
+      {
+        "name": "The Wood Is Chrome Rule",
+        "body": "The dark wood surface belongs to app chrome and transient overlays (header, bottom nav, save bar, toasts, tooltips). Content never sits in a wood panel.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Time Rule",
+        "body": "Every time, count, step number and duration renders with tabular numerals, so a running clock never jitters.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Family Rule",
+        "body": "Hierarchy comes from weight and size inside Libre Franklin; no second family, no system display face.",
+        "section": "typography"
+      },
+      {
+        "name": "The Punched Hole Rule",
+        "body": "The inset punch shadow is only for things cut through the paper: perforations, markers, holes. It never sits on a raised surface.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Leaves Lift Rule",
+        "body": "Leaves rest on the leaf shadow and rise 2px to the lift shadow on hover or selection; they never float at rest.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Perforation Rule",
+        "body": "A capsule (999px) always means a hole or a token in the roll; rectangles with soft corners are paper. Do not round paper into pills.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do keep rust for record, the playhead, destructive actions, alerts and the \"you are here\" marker (nav underline, active map mark), and felt for play, playing, waits and done.",
+      "Do lay content on paper leaves (leaf, #f1e7d0 family) over the kraft ground, with the leaf shadow at rest and the lift shadow on hover or selection.",
+      "Do draw any step, event or marker that lives in the roll as a capsule perforation with the punch inset shadow.",
+      "Do set every time, count and step number in tabular numerals.",
+      "Do show the stop key as a kbd keycap wherever recording or playback is running, so the way out is always visible.",
+      "Do keep controls at 38px minimum height and primary actions at 46px."
+    ],
+    "donts": [
+      "Don't use a grey settings table with a blue accent, or floating white cards; the ground is kraft and the cards are paper.",
+      "Don't introduce a third accent hue or use rust or felt as decoration.",
+      "Don't put content panels on wood; wood is chrome and transient overlays only.",
+      "Don't use the punch inset shadow on raised surfaces, or round paper surfaces into pills.",
+      "Don't add a second typeface; build hierarchy with Libre Franklin weight and size."
+    ]
+  }
+}
