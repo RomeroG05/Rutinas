@@ -1,5 +1,5 @@
 import { Copy, Download, Monitor, MoreHorizontal, Play, Repeat, Scissors, Timer, Trash2 } from "lucide-react";
-import { applyTrim, TrimBar, type Trim } from "./TrimBar";
+import { applyTrim, TrimBar, trimWindow, type Trim } from "./TrimBar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { ago, plural, repeatLabel, seconds } from "../format";
@@ -302,7 +302,11 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
           </button>
           <button
             className="btn btn-ghost btn-lg"
-            onClick={() => setTrim(trim ? null : { start: 0, end: steps.length - 1 })}
+            onClick={() => {
+              setTrim(trim ? null : { start: 0, end: steps.length - 1 });
+              // Al empezar a recortar, el vídeo se abre en el inicio para ver qué se quita.
+              if (!trim && routine.media?.video) setSeek({ t: 0, nonce: Date.now() });
+            }}
             disabled={!!playing || steps.length < 2}
             aria-pressed={!!trim}
             aria-label="Recortar"
@@ -330,7 +334,16 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
           steps={steps}
           speed={shown.speed}
           trim={trim}
-          onChange={setTrim}
+          onChange={(next) => {
+            // Lleva el vídeo al punto exacto del corte que se está moviendo.
+            const dur = routine.media?.duration ?? 0;
+            const win = routine.media?.video ? trimWindow(steps, next, dur) : null;
+            if (win && trim) {
+              if (next.start !== trim.start) setSeek({ t: win.from, nonce: Date.now() });
+              else if (next.end !== trim.end) setSeek({ t: Math.max(win.from, win.to - 0.05), nonce: Date.now() });
+            }
+            setTrim(next);
+          }}
           onHover={setHover}
           onCancel={() => setTrim(null)}
           onApply={() => {
@@ -350,6 +363,7 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
           steps={steps}
           screens={routine.screens}
           seek={seek}
+          trim={trim}
           onStep={setPreviewStep}
           onDeleted={() => {
             setPreviewStep(null);

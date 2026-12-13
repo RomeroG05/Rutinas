@@ -19,6 +19,7 @@ urlpatterns = [
     path("ai/status", views.ai_status),
     path("ai/keys/<str:name>", views.ai_key),
     path("ai/test", views.ai_test),
+    path("ai/connect", views.ai_connect),
     path("runs", views.runs),
     path("record/start", views.record_start),
     path("record/stop", views.record_stop),

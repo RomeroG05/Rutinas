@@ -325,7 +325,7 @@ function AiReturnOptions({
                 {chosen.detail}{" "}
                 {!chosen.configured && (
                   <a href="#/ajustes" onClick={(e) => (e.preventDefault(), go("/ajustes"))}>
-                    Configurarlo en Ajustes
+                    Conectarlo en Ajustes
                   </a>
                 )}
               </span>

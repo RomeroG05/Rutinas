@@ -1,7 +1,7 @@
 import { Scissors } from "lucide-react";
 import { useId } from "react";
 import { clock } from "../format";
-import { placeSteps, stepTitle } from "../steps";
+import { placeSteps, stepDuration, stepTitle } from "../steps";
 import type { Step } from "../types";
 
 export type Trim = { start: number; end: number }; // índices (incluidos) de los pasos que se conservan
@@ -11,6 +11,25 @@ export function boundary(steps: Step[], speed: number, i: number): number {
   const { placed, total } = placeSteps(steps, speed);
   if (i >= placed.length) return total;
   return placed[i].start - (placed[i].step.delay || 0) / speed;
+}
+
+/**
+ * Tramo del vídeo de la grabación que se conserva con este recorte, en segundos de grabación.
+ * Usa el instante grabado de cada paso (`rt`); null si los pasos no lo tienen.
+ */
+export function trimWindow(steps: Step[], t: Trim, duration: number): { from: number; to: number } | null {
+  const kept = steps.slice(t.start, t.end + 1);
+  const first = kept.find((s) => typeof s.rt === "number");
+  const last = [...kept].reverse().find((s) => typeof s.rt === "number");
+  if (!first || !last) return null;
+  const from = t.start === 0 ? 0 : Math.max(0, (first.rt as number) - Math.min(first.delay || 0, 1));
+  let to = duration;
+  if (t.end < steps.length - 1) {
+    const next = steps.slice(t.end + 1).find((s) => typeof s.rt === "number");
+    const own = Math.max(0.3, stepDuration(last) - (last.delay || 0));
+    to = Math.min((last.rt as number) + own, next ? (next.rt as number) : duration, duration);
+  }
+  return { from, to: Math.max(to, from) };
 }
 
 /** Aplica el recorte. El primer paso conservado no espera más de 1 s al empezar. */

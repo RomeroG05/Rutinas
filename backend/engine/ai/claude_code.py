@@ -27,7 +27,8 @@ from .base import (RESPONSE_SCHEMA, AlignContext, Correction, ProviderError, Pro
                    build_prompt, extract_json, parse_correction)
 from .proc import run_cancellable
 
-INSTALL_HINT = "Instala Claude Code (https://claude.com/claude-code) e inicia sesión con «claude» una vez."
+INSTALL_URL = "https://claude.com/claude-code"
+INSTALL_HINT = "Instala la aplicación Claude Code y pulsa «Conectar»."
 
 
 def find_cli() -> str | None:
@@ -60,26 +61,31 @@ class ClaudeCodeProvider(VisionAgentProvider):
     def status(self) -> ProviderStatus:
         cli = find_cli()
         if not cli:
-            return ProviderStatus(self.id, self.label, False, False, "No se encontró Claude Code en este equipo. " + INSTALL_HINT)
+            return ProviderStatus(self.id, self.label, False, False, "No se encontró Claude Code en este equipo. " + INSTALL_HINT,
+                                  extra={"app": "Claude Code", "install_url": INSTALL_URL, "can_connect": False})
         try:
             version = self._quick(cli, "--version").split()[0]
         except Exception:
             version = "?"
-        extra = {"version": version, "model": self.model or "predeterminado"}
+        extra = {"version": version, "model": self.model, "app": "Claude Code", "install_url": INSTALL_URL,
+                 "can_connect": True}
         if self.api_key:
-            return ProviderStatus(self.id, self.label, True, True, f"Claude Code {version} con tu clave de API.",
+            return ProviderStatus(self.id, self.label, True, True, f"Claude Code {version} con una clave de API.",
                                   auth="api_key", extra=extra)
         try:
             info = json.loads(self._quick(cli, "auth", "status", "--json") or "{}")
         except Exception:
             info = {}
         if info.get("loggedIn"):
-            method = {"claude.ai": "tu cuenta de Claude"}.get(info.get("authMethod"), info.get("authMethod") or "sesión")
-            return ProviderStatus(self.id, self.label, True, True, f"Claude Code {version}, sesión iniciada con {method}.",
+            method = {"claude.ai": "tu cuenta de Claude"}.get(info.get("authMethod"), info.get("authMethod") or "tu cuenta")
+            if info.get("email"):
+                extra["account"] = info["email"]
+            if info.get("subscriptionType"):
+                extra["plan"] = info["subscriptionType"]
+            return ProviderStatus(self.id, self.label, True, True, f"Conectado con {method} (Claude Code {version}).",
                                   auth="session", extra=extra)
         return ProviderStatus(self.id, self.label, True, False,
-                              f"Claude Code {version} instalado, pero sin sesión. Abre una terminal, escribe «claude» "
-                              "e inicia sesión, o guarda aquí una clave de API de Anthropic.", extra=extra)
+                              f"Claude Code {version} está instalado, pero sin sesión. Pulsa «Conectar».", extra=extra)
 
     # -- llamadas -------------------------------------------------------------
     def _command(self, cli: str, schema: dict | None) -> tuple[list[str], dict]:

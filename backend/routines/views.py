@@ -120,7 +120,7 @@ def app_settings(request):
         if provider not in ("claude", "gemini"):
             raise ValidationError("Motor de IA no válido.")
         obj.ai_provider = provider
-        for field in ("claude_model", "gemini_model"):
+        for field in ("claude_model", "gemini_model", "gemini_app_model"):
             value = str(data.get(field, getattr(obj, field)) or "").strip()[:60]
             if value and not all(c.isalnum() or c in "-._:@/" for c in value):
                 raise ValidationError("El nombre del modelo solo puede tener letras, números y - . _")
@@ -313,7 +313,8 @@ def _providers():
     from engine.ai import make_provider
 
     s = AppSettings.load()
-    return [make_provider(pid, claude_model=s.claude_model, gemini_model=s.gemini_model, secrets=secret_store())
+    return [make_provider(pid, claude_model=s.claude_model, gemini_model=s.gemini_model,
+                          gemini_app_model=s.gemini_app_model, secrets=secret_store())
             for pid in ("claude", "gemini")]
 
 
@@ -366,6 +367,19 @@ def ai_test(request):
         return JsonResponse({"ok": True, "message": provider.test()})
     except ProviderError as exc:
         return JsonResponse({"ok": False, "message": str(exc)})
+
+
+@api
+@require_http_methods(["POST"])
+def ai_connect(request):
+    """«Conectar»: abre el inicio de sesión de la aplicación (Claude Code o Antigravity)
+    en una ventana visible. La sesión la gestiona la aplicación; Rutinas no la ve."""
+    from engine.ai.connect import connect
+
+    pid = _body(request).get("provider")
+    if pid not in ("claude", "gemini"):
+        raise ValidationError("Motor de IA no válido.")
+    return JsonResponse(connect(pid))
 
 
 # -- motor -----------------------------------------------------------------------

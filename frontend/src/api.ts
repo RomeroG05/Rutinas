@@ -82,5 +82,6 @@ export const api = {
     request<SecretInfo>(`ai/keys/${name}`, { method: "PUT", body: JSON.stringify({ value }) }),
   deleteAiKey: (name: "gemini" | "anthropic") => request<SecretInfo>(`ai/keys/${name}`, { method: "DELETE" }),
   aiTest: (provider: AiProviderId) => post<{ ok: boolean; message: string }>("ai/test", { provider }),
+  aiConnect: (provider: AiProviderId) => post<{ opened: boolean; message: string }>("ai/connect", { provider }),
   pauseHotkeys: (seconds: number) => post<{ ok: true }>("hotkeys/pause", { seconds }),
 };

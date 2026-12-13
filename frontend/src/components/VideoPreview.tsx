@@ -1,8 +1,9 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Pause, Play, SkipBack, SkipForward, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Eye, Pause, Play, Scissors, SkipBack, SkipForward, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { api } from "../api";
 import { BUTTON_LABEL, holdDurations, keyLabel, stepDuration, stepTitle } from "../steps";
 import type { KeyDef, MediaIndex, Monitor, RoutineMedia, Step } from "../types";
+import { trimWindow, type Trim } from "./TrimBar";
 
 const RATES = [0.25, 0.5, 1, 2];
 const OPEN_KEY = "rutinas.preview.open";
@@ -56,6 +57,7 @@ export function VideoPreview({
   steps,
   screens,
   seek,
+  trim = null,
   onStep,
   onDeleted,
 }: {
@@ -64,6 +66,8 @@ export function VideoPreview({
   steps: Step[];
   screens: Monitor[];
   seek: { t: number; nonce: number } | null;
+  /** Recorte en curso: marca en el vídeo lo que se quita y permite ver cómo queda. */
+  trim?: Trim | null;
   onStep: (id: string | null) => void;
   onDeleted: () => void;
 }) {
@@ -74,6 +78,8 @@ export function VideoPreview({
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(1);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Reproducir solo un tramo (p. ej. «cómo queda» el recorte): se para al llegar a `to`.
+  const [bounds, setBounds] = useState<{ to: number; label: string } | null>(null);
   const tRef = useRef(0);
   const stage = useRef<HTMLDivElement>(null);
   const cache = useRef(new Map<number, HTMLImageElement>());
@@ -105,12 +111,14 @@ export function VideoPreview({
     if (!playing) return;
     let raf = 0;
     let last = performance.now();
+    const stop = bounds ? Math.min(bounds.to, duration) : duration;
     const loop = (now: number) => {
       const next = tRef.current + ((now - last) / 1000) * rate;
       last = now;
-      if (next >= duration) {
-        go(duration);
+      if (next >= stop) {
+        go(stop);
         setPlaying(false);
+        setBounds(null);
         return;
       }
       go(next);
@@ -118,7 +126,7 @@ export function VideoPreview({
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [playing, rate, duration, go]);
+  }, [playing, rate, duration, go, bounds]);
 
   // Saltar al instante pedido desde fuera (un paso elegido en el rollo o en la lista).
   useEffect(() => {
@@ -128,8 +136,19 @@ export function VideoPreview({
       localStorage.setItem(OPEN_KEY, "1");
     }
     setPlaying(false);
+    setBounds(null);
     go(seek.t);
   }, [seek]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const win = trim ? trimWindow(steps, trim, duration) : null;
+  const cutStart = !!win && win.from > 0.01;
+  const cutEnd = !!win && win.to < duration - 0.01;
+  const inCut = !!win && (t < win.from - 0.001 || t > win.to + 0.001);
+  const playRange = (from: number, to: number, label: string) => {
+    go(from);
+    setBounds({ to, label });
+    setPlaying(true);
+  };
 
   const frame = index ? Math.max(0, floorIndex(index.t, t)) : 0;
 
@@ -168,6 +187,7 @@ export function VideoPreview({
 
   const toggle = () => {
     if (!playing && t >= duration - 0.01) go(0);
+    if (playing) setBounds(null);
     setPlaying((p) => !p);
   };
   const stepTo = (dir: -1 | 1) => {
@@ -234,8 +254,9 @@ export function VideoPreview({
     mon >= 0
       ? `pantalla ${mon + 1} · ${pct.format(((cx - screens[mon].x) / screens[mon].width) * 100)} %, ${pct.format(((cy - screens[mon].y) / screens[mon].height) * 100)} %`
       : "";
+  const held = (s: Step) => ["key_down", "key_up", "mouse_down", "mouse_up"].includes(s.type);
   const curDur = current
-    ? current.s.type === "key_down" || current.s.type === "mouse_down"
+    ? held(current.s)
       ? holds.get(current.s.id)
       : stepDuration(current.s) - current.s.delay
     : undefined;
@@ -275,8 +296,35 @@ export function VideoPreview({
             <div className="skeleton" style={{ aspectRatio: "16 / 6" }} />
           ) : (
             <>
+              {win && (
+                <div className="trim-preview" role="group" aria-label="Ver el recorte en el vídeo">
+                  <span className="trim-preview-text num">
+                    <Scissors size={15} aria-hidden="true" />
+                    Se conserva de <strong>{timecode(win.from)}</strong> a <strong>{timecode(win.to)}</strong>
+                  </span>
+                  <button className="btn btn-sm btn-rust" onClick={() => playRange(win.from, win.to, "Cómo queda")}>
+                    <Eye size={15} aria-hidden="true" />
+                    Ver cómo queda
+                  </button>
+                  <button
+                    className="btn btn-sm btn-ghost"
+                    disabled={!cutStart}
+                    onClick={() => playRange(Math.max(0, win.from - 4), win.from, "Inicio que se quita")}
+                  >
+                    Ver el inicio que se quita
+                  </button>
+                  <button
+                    className="btn btn-sm btn-ghost"
+                    disabled={!cutEnd}
+                    onClick={() => playRange(win.to, Math.min(duration, win.to + 4), "Final que se quita")}
+                  >
+                    Ver el final que se quita
+                  </button>
+                </div>
+              )}
               <div
                 className="stage"
+                data-cut={inCut}
                 ref={stage}
                 tabIndex={0}
                 aria-label={`Vídeo en ${timecode(t)}. Espacio para reproducir o pausar, flechas para avanzar imagen a imagen, coma y punto para ir al paso anterior o siguiente.`}
@@ -312,6 +360,13 @@ export function VideoPreview({
                     ))}
                   </div>
                 )}
+                {inCut && (
+                  <span className="stage-cut" aria-hidden="true">
+                    <Scissors size={15} />
+                    Esta parte se quita
+                  </span>
+                )}
+                {bounds && playing && <span className="stage-range">{bounds.label}</span>}
                 {!playing && (
                   <span className="stage-play" aria-hidden="true">
                     <Play size={26} fill="currentColor" />
@@ -330,9 +385,20 @@ export function VideoPreview({
                   aria-valuetext={timecode(t)}
                   onChange={(e) => {
                     setPlaying(false);
+                    setBounds(null);
                     go(Number(e.target.value));
                   }}
                 />
+                {win && (
+                  <div className="scrub-trim" aria-hidden="true">
+                    {cutStart && <i className="cut" style={{ left: 0, width: `${(win.from / duration) * 100}%` }} />}
+                    {cutEnd && <i className="cut" style={{ left: `${(win.to / duration) * 100}%`, right: 0 }} />}
+                    <i
+                      className="keep"
+                      style={{ left: `${(win.from / duration) * 100}%`, width: `${((win.to - win.from) / duration) * 100}%` }}
+                    />
+                  </div>
+                )}
                 <div className="scrub-ticks" aria-hidden="true">
                   {timed.map(({ s }) => (
                     <i key={s.id} data-current={s.id === currentId} style={{ left: `${((s.rt as number) / Math.max(duration, 0.001)) * 100}%` }} />
@@ -392,7 +458,7 @@ export function VideoPreview({
                   </dd>
                 </div>
                 <div>
-                  <dt>Duración del paso</dt>
+                  <dt>{current && held(current.s) ? "Tiempo pulsada" : "Duración del paso"}</dt>
                   <dd>{curDur !== undefined ? `${nf.format(Math.round(curDur * 1000))} ms` : "—"}</dd>
                 </div>
               </dl>

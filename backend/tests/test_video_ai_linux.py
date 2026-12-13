@@ -366,3 +366,70 @@ def test_xi_raw_valuator_parsing():
     assert parse_raw(bytes([0b11]), [3.5, -2.0]) == (3.5, -2.0)
     assert parse_raw(bytes([0b10]), [7.0]) == (0.0, 7.0)          # solo eje Y
     assert parse_raw(bytes([0b101]), [1.0, 9.0]) == (1.0, 0.0)     # X y un eje que no es Y
+
+
+# -- Gemini con la aplicación Antigravity (sin clave) y «Conectar» ---------------------
+
+def test_antigravity_models_and_command(monkeypatch):
+    from engine.ai import antigravity as ag
+
+    assert ag.parse_models("Fetching available models...\ngemini-x-low\tX (Low)\ngemini-x-high\tX (High)\n") == [
+        {"id": "gemini-x-low", "name": "X (Low)"}, {"id": "gemini-x-high", "name": "X (High)"}]
+    p = ag.AntigravityProvider()
+    monkeypatch.setattr(p, "models", lambda: [{"id": "gemini-x-high", "name": ""}, {"id": "gemini-x-low", "name": ""}])
+    cmd = p._command("agy", "hola mundo", {"type": "object"}, 60)
+    assert cmd[-1] == "-p=hola mundo"  # el texto va pegado a -p
+    assert "--sandbox" in cmd and cmd[cmd.index("--model") + 1] == "gemini-x-low"
+    assert cmd[cmd.index("--print-timeout") + 1] == "60s"
+    assert "--json-schema" in cmd
+
+
+def test_antigravity_compare_parses_structured_output(monkeypatch):
+    from engine.ai import antigravity as ag
+    from engine.ai.base import AlignContext
+
+    p = ag.AntigravityProvider("m")
+    seen = {}
+
+    def fake_run(prompt, files, schema, cancel, timeout):
+        seen.update(files=sorted(files), schema=schema is not None)
+        return {"status": "SUCCESS", "structured_output": {"matched": False, "confidence": 0.9, "reason": "r",
+                                                           "actions": [{"type": "look", "dx": -80, "dy": 0}]}}
+
+    monkeypatch.setattr(p, "_run", fake_run)
+    corr = p.compare(b"a", b"b", AlignContext(1, 8, {"w"}, [], None), None, 30)
+    assert seen == {"files": ["current.jpg", "reference.jpg"], "schema": True}
+    assert corr.actions == [{"type": "look", "dx": -80, "dy": 0}]
+
+
+def test_gemini_prefers_app_then_key():
+    from engine.ai.antigravity import GeminiAuto
+    from engine.ai.base import ProviderStatus
+
+    class Fake:
+        def __init__(self, ok, name):
+            self.ok, self.name = ok, name
+
+        def status(self):
+            return ProviderStatus("gemini", "Gemini", True, self.ok, self.name, extra={})
+
+        def test(self):
+            return self.name
+
+    assert GeminiAuto(Fake(True, "app"), Fake(True, "api")).test() == "app"
+    assert GeminiAuto(Fake(False, "app"), Fake(True, "api")).test() == "api"
+    st = GeminiAuto(Fake(False, "app"), Fake(False, "api")).status()
+    assert not st.configured and st.detail == "app"  # sin nada: se ofrece «Conectar» con la aplicación
+
+
+def test_connect_opens_login_of_each_app(monkeypatch):
+    from engine.ai import antigravity, claude_code, connect
+
+    monkeypatch.setattr(claude_code, "find_cli", lambda: "/x/claude")
+    monkeypatch.setattr(antigravity, "find_cli", lambda: None)
+    opened = []
+    monkeypatch.setattr(connect, "open_terminal", lambda cmd, title: opened.append((cmd, title)) or True)
+    assert connect.connect("claude")["opened"] is True
+    assert opened == [(["/x/claude", "auth", "login"], "Claude Code")]
+    res = connect.connect("gemini")
+    assert res["opened"] is False and "no está instalado" in res["message"]

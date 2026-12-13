@@ -418,7 +418,8 @@ class Runtime:
         idx = int(meta.get("monitor", 0))
         mon = monitors[idx] if 0 <= idx < len(monitors) else next((m for m in monitors if m.get("primary")), monitors[0])
         provider = make_provider(opts["ai_provider"], claude_model=settings.claude_model,
-                                 gemini_model=settings.gemini_model, secrets=secret_store())
+                                 gemini_model=settings.gemini_model, gemini_app_model=settings.gemini_app_model,
+                                 secrets=secret_store())
         st = provider.status()
         if not st.configured:
             raise ValueError(f"{provider.label}: {st.detail}")

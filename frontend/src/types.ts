@@ -81,6 +81,13 @@ export type AiProviderStatus = {
   auth: string;
   version?: string;
   model?: string;
+  /** Aplicación con la que se conecta: «Claude Code» o «Antigravity». */
+  app?: string;
+  install_url?: string;
+  can_connect?: boolean;
+  account?: string;
+  plan?: string;
+  models?: { id: string; name: string }[];
 };
 
 export type SecretInfo = { configured: boolean; source: string | null; hint: string };
@@ -123,6 +130,7 @@ export type AppSettings = {
   ai_provider: AiProviderId;
   claude_model: string;
   gemini_model: string;
+  gemini_app_model: string;
   ai_max_attempts: number;
   ai_timeout: number;
   labels: { start_record_key: string; stop_record_key: string; abort_play_key: string };

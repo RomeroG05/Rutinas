@@ -125,7 +125,8 @@ class AppSettings(models.Model):
     # Retorno automático con IA
     ai_provider = models.CharField(max_length=10, default="claude")  # motor por defecto: claude | gemini
     claude_model = models.CharField(max_length=60, blank=True, default="")  # "" = el de Claude Code
-    gemini_model = models.CharField(max_length=60, default="gemini-2.5-flash")
+    gemini_model = models.CharField(max_length=60, default="gemini-2.5-flash")  # con clave de API
+    gemini_app_model = models.CharField(max_length=60, blank=True, default="")  # en Antigravity; "" = el más rápido
     ai_max_attempts = models.PositiveSmallIntegerField(default=8)
     ai_timeout = models.PositiveSmallIntegerField(default=120)  # s en total
 
@@ -147,6 +148,7 @@ class AppSettings(models.Model):
             "ai_provider": self.ai_provider,
             "claude_model": self.claude_model,
             "gemini_model": self.gemini_model,
+            "gemini_app_model": self.gemini_app_model,
             "ai_max_attempts": self.ai_max_attempts,
             "ai_timeout": self.ai_timeout,
             "labels": {

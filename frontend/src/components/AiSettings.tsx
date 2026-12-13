@@ -1,5 +1,5 @@
-import { CircleCheck, CircleAlert, LoaderCircle, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { CircleAlert, CircleCheck, Download, Link2, LoaderCircle, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { AiProviderId, AiProviderStatus, AiStatus, AppSettings, SecretInfo } from "../types";
 
@@ -15,6 +15,8 @@ function sourceLabel(info: SecretInfo): string {
   if (info.source?.startsWith("env:")) return `en la variable de entorno ${info.source.slice(4)}`;
   return SOURCE_LABEL[info.source ?? ""] ?? "guardada";
 }
+
+const PLAN: Record<string, string> = { pro: "Pro", max: "Max", team: "Team", enterprise: "Enterprise", free: "Gratis" };
 
 /** Campo para guardar una clave de API sin volver a mostrarla nunca. */
 function KeyField({
@@ -101,24 +103,146 @@ function KeyField({
   );
 }
 
-function StatusLine({ p, checking }: { p: AiProviderStatus | undefined; checking: boolean }) {
-  if (!p) {
-    return (
-      <p className="ai-status" data-state="loading">
-        <LoaderCircle size={16} className="spin" aria-hidden="true" /> Comprobando…
-      </p>
-    );
-  }
-  const state = p.configured ? "ok" : p.available ? "todo" : "missing";
+type Result = { ok: boolean; message: string };
+
+/** Tarjeta de un motor: estado, «Conectar» con su aplicación, prueba y modelo. */
+function ProviderCard({
+  pid,
+  title,
+  p,
+  checking,
+  waiting,
+  onConnect,
+  onCancelWait,
+  onRefresh,
+  modelControl,
+  advanced,
+}: {
+  pid: AiProviderId;
+  title: string;
+  p: AiProviderStatus | undefined;
+  checking: boolean;
+  waiting: boolean;
+  onConnect: () => void;
+  onCancelWait: () => void;
+  onRefresh: () => void;
+  modelControl: ReactNode;
+  advanced: ReactNode;
+}) {
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState<Result | null>(null);
+  const app = p?.app ?? (pid === "claude" ? "Claude Code" : "Antigravity");
+
+  const test = async () => {
+    setTesting(true);
+    setResult(null);
+    try {
+      setResult(await api.aiTest(pid));
+    } catch (e) {
+      setResult({ ok: false, message: (e as Error).message });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const state = !p ? "loading" : p.configured ? "ok" : p.available ? "todo" : "missing";
+  const viaKey = p?.auth === "api_key";
+
   return (
-    <p className="ai-status" data-state={checking ? "loading" : state}>
-      {p.configured ? <CircleCheck size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
-      <span>
-        <strong>{p.configured ? "Listo" : p.available ? "Falta vincular" : "No instalado"}.</strong> {p.detail}
-      </span>
-    </p>
+    <div className="ai-provider">
+      <div className="ai-provider-head">
+        <div>
+          <h3>{title}</h3>
+          <span className="hint">con la aplicación {app}</span>
+        </div>
+        <span className="ai-pill" data-state={waiting ? "loading" : state}>
+          {waiting || !p ? (
+            <LoaderCircle size={14} className="spin" aria-hidden="true" />
+          ) : p.configured ? (
+            <CircleCheck size={14} aria-hidden="true" />
+          ) : (
+            <CircleAlert size={14} aria-hidden="true" />
+          )}
+          {waiting ? "Esperando…" : !p ? "Comprobando" : p.configured ? "Conectado" : p.available ? "Sin conectar" : "No instalado"}
+        </span>
+      </div>
+
+      {p && (
+        <p className="ai-detail">
+          {p.detail}
+          {p.account && (
+            <span className="num">
+              {" "}
+              Cuenta: <strong>{p.account}</strong>
+              {p.plan ? ` · ${PLAN[p.plan] ?? p.plan}` : ""}
+            </span>
+          )}
+        </p>
+      )}
+
+      {waiting && (
+        <p className="ai-wait" role="status">
+          Se abrió una ventana de {app}. Inicia sesión en el navegador con tu cuenta; esto se actualizará solo.{" "}
+          <button className="link-btn" onClick={onCancelWait}>
+            Dejar de esperar
+          </button>
+        </p>
+      )}
+
+      <div className="ai-actions">
+        {p && !p.available && p.install_url && (
+          <>
+            <a className="btn btn-sm btn-rust" href={p.install_url} target="_blank" rel="noreferrer">
+              <Download size={15} aria-hidden="true" />
+              Descargar {app}
+            </a>
+            <button className="btn btn-sm btn-ghost" onClick={onRefresh} disabled={checking}>
+              Ya lo instalé
+            </button>
+          </>
+        )}
+        {p && p.available && (!p.configured || viaKey) && p.can_connect && (
+          <button className="btn btn-sm btn-rust" onClick={onConnect} disabled={waiting}>
+            <Link2 size={15} aria-hidden="true" />
+            Conectar con {app}
+          </button>
+        )}
+        {p?.configured && (
+          <button className="btn btn-sm" onClick={test} disabled={testing}>
+            {testing && <LoaderCircle size={15} className="spin" aria-hidden="true" />}
+            {testing ? "Probando…" : "Probar conexión"}
+          </button>
+        )}
+        {p?.configured && !viaKey && pid === "claude" && (
+          <button className="btn btn-sm btn-ghost" onClick={onConnect} disabled={waiting}>
+            Cambiar de cuenta
+          </button>
+        )}
+      </div>
+
+      {result && (
+        <p className="ai-status" data-state={result.ok ? "ok" : "missing"} role="status">
+          {result.ok ? <CircleCheck size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
+          <span>{result.message}</span>
+        </p>
+      )}
+
+      {p?.available && modelControl}
+
+      <details className="ai-advanced">
+        <summary>Usar una clave de API en su lugar</summary>
+        <div className="ai-advanced-body">{advanced}</div>
+      </details>
+    </div>
   );
 }
+
+const CLAUDE_MODELS = [
+  { id: "", name: "El de Claude Code (recomendado)" },
+  { id: "haiku", name: "Haiku · el más rápido" },
+  { id: "sonnet", name: "Sonnet" },
+  { id: "opus", name: "Opus · el más preciso" },
+];
 
 export function AiSettings({
   form,
@@ -134,9 +258,9 @@ export function AiSettings({
   const id = useId();
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [checking, setChecking] = useState(false);
-  const [testing, setTesting] = useState<AiProviderId | null>(null);
-  const [results, setResults] = useState<Partial<Record<AiProviderId, { ok: boolean; message: string }>>>({});
-  const [models, setModels] = useState({ claude: form.claude_model, gemini: form.gemini_model });
+  const [waiting, setWaiting] = useState<AiProviderId | null>(null);
+  const [apiModel, setApiModel] = useState(form.gemini_model);
+  const waitUntil = useRef(0);
 
   const refresh = useCallback(async () => {
     setChecking(true);
@@ -153,60 +277,60 @@ export function AiSettings({
     refresh();
   }, [refresh]);
 
-  const test = async (pid: AiProviderId) => {
-    setTesting(pid);
-    setResults((r) => ({ ...r, [pid]: undefined }));
+  // Tras «Conectar», comprobar cada 3 s hasta que haya sesión (máximo 4 minutos).
+  useEffect(() => {
+    if (!waiting) return;
+    let busy = false;
+    const timer = window.setInterval(async () => {
+      if (busy) return;
+      if (Date.now() > waitUntil.current) {
+        setWaiting(null);
+        return;
+      }
+      busy = true;
+      const s = await api.aiStatus().catch(() => null);
+      busy = false;
+      if (!s) return;
+      setStatus(s);
+      const p = s.providers.find((x) => x.id === waiting);
+      if (p?.configured && p.auth !== "api_key") {
+        setWaiting(null);
+        toast(`${p.label} conectado.`, "ok");
+      }
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [waiting, toast]);
+
+  const connect = async (pid: AiProviderId) => {
     try {
-      const res = await api.aiTest(pid);
-      setResults((r) => ({ ...r, [pid]: res }));
+      const res = await api.aiConnect(pid);
+      if (res.opened) {
+        waitUntil.current = Date.now() + 4 * 60_000;
+        setWaiting(pid);
+      } else {
+        toast(res.message, "error");
+      }
     } catch (e) {
-      setResults((r) => ({ ...r, [pid]: { ok: false, message: (e as Error).message } }));
-    } finally {
-      setTesting(null);
+      toast((e as Error).message, "error");
     }
   };
 
   const provider = (pid: AiProviderId) => status?.providers.find((p) => p.id === pid);
+  const gem = provider("gemini");
+  const gemModels = [{ id: "", name: "El más rápido (recomendado)" }, ...(gem?.models ?? [])];
 
-  const block = (pid: AiProviderId, title: string, body: ReactNode) => (
-    <div className="ai-provider" key={pid}>
-      <div className="ai-provider-head">
-        <h3>{title}</h3>
-        <button className="btn btn-sm btn-ghost" onClick={() => test(pid)} disabled={testing !== null || !provider(pid)?.configured}>
-          {testing === pid ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : null}
-          Probar conexión
-        </button>
-      </div>
-      <StatusLine p={provider(pid)} checking={checking} />
-      {results[pid] && (
-        <p className="ai-status" data-state={results[pid]!.ok ? "ok" : "missing"} role="status">
-          {results[pid]!.ok ? <CircleCheck size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
-          <span>{results[pid]!.message}</span>
-        </p>
-      )}
-      {body}
-    </div>
-  );
-
-  const modelField = (pid: AiProviderId, label: string, hint: string, placeholder: string) => (
+  const select = (pid: AiProviderId, value: string, options: { id: string; name: string }[], onChange: (v: string) => void) => (
     <div className="field">
-      <label htmlFor={`${id}${pid}m`}>{label}</label>
-      <input
-        id={`${id}${pid}m`}
-        className="input"
-        spellCheck={false}
-        placeholder={placeholder}
-        value={models[pid]}
-        disabled={saving}
-        onChange={(e) => setModels({ ...models, [pid]: e.target.value })}
-        onBlur={() => {
-          const v = models[pid].trim();
-          if (v !== (pid === "claude" ? form.claude_model : form.gemini_model)) {
-            save(pid === "claude" ? { claude_model: v } : { gemini_model: v });
-          }
-        }}
-      />
-      <span className="hint">{hint}</span>
+      <label htmlFor={`${id}${pid}m`}>Modelo</label>
+      <select id={`${id}${pid}m`} className="select" value={value} disabled={saving} onChange={(e) => onChange(e.target.value)}>
+        {options.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.name}
+          </option>
+        ))}
+        {value && !options.some((m) => m.id === value) && <option value={value}>{value}</option>}
+      </select>
+      <span className="hint">Un modelo rápido tarda menos en cada intento; uno preciso acierta más en escenas difíciles.</span>
     </div>
   );
 
@@ -221,54 +345,82 @@ export function AiSettings({
       <div className="panel-body">
         <p className="hint">
           Opcional, para rutinas de juegos. Antes de repetir, la IA compara la pantalla con cómo empezó la grabación y
-          mueve al personaje y la cámara hasta el mismo sitio. En cada intento se envían al motor elegido dos capturas
-          del monitor del juego; nada más.
+          mueve al personaje y la cámara hasta el mismo sitio. Se conecta con tu cuenta a través de la aplicación de cada
+          servicio, sin claves. En cada intento solo se envían dos capturas del monitor del juego.
         </p>
 
-        {block(
-          "claude",
-          "Claude Code",
-          <>
-            {provider("claude") && !provider("claude")!.available && (
-              <p className="hint">
-                Instálalo desde claude.com/claude-code, abre una terminal, escribe <kbd>claude</kbd> e inicia sesión.
-                Después pulsa «Volver a comprobar».
-              </p>
-            )}
-            {modelField("claude", "Modelo", "Vacío: el que use Claude Code. También puedes escribir sonnet u opus.", "predeterminado")}
-            {status && (
-              <KeyField
-                name="anthropic"
-                label="Clave de API de Anthropic (opcional)"
-                info={status.keys.anthropic}
-                placeholder="sk-ant-…"
-                onChanged={refresh}
-                toast={toast}
-              />
-            )}
-          </>,
-        )}
+        <ProviderCard
+          pid="claude"
+          title="Claude"
+          p={provider("claude")}
+          checking={checking}
+          waiting={waiting === "claude"}
+          onConnect={() => connect("claude")}
+          onCancelWait={() => setWaiting(null)}
+          onRefresh={refresh}
+          modelControl={select("claude", form.claude_model, CLAUDE_MODELS, (v) => save({ claude_model: v }))}
+          advanced={
+            status && (
+              <>
+                <KeyField
+                  name="anthropic"
+                  label="Clave de API de Anthropic"
+                  info={status.keys.anthropic}
+                  placeholder="sk-ant-…"
+                  onChanged={refresh}
+                  toast={toast}
+                />
+                <p className="hint">
+                  Solo si prefieres pagar por uso desde la consola de Anthropic. Si la guardas, se usa en lugar de tu
+                  cuenta.
+                </p>
+              </>
+            )
+          }
+        />
 
-        {block(
-          "gemini",
-          "Gemini",
-          <>
-            {status && (
-              <KeyField
-                name="gemini"
-                label="Clave de API de Gemini"
-                info={status.keys.gemini}
-                placeholder="Pega aquí tu clave (AIza…)"
-                onChanged={refresh}
-                toast={toast}
-              />
-            )}
-            <p className="hint">
-              Créala gratis en <span className="num">aistudio.google.com/apikey</span>. La clave no se vuelve a mostrar.
-            </p>
-            {modelField("gemini", "Modelo", "Un modelo de Gemini que acepte imágenes.", "gemini-2.5-flash")}
-          </>,
-        )}
+        <ProviderCard
+          pid="gemini"
+          title="Gemini"
+          p={gem}
+          checking={checking}
+          waiting={waiting === "gemini"}
+          onConnect={() => connect("gemini")}
+          onCancelWait={() => setWaiting(null)}
+          onRefresh={refresh}
+          modelControl={
+            gem?.configured && gem.auth !== "api_key"
+              ? select("gemini", form.gemini_app_model, gemModels, (v) => save({ gemini_app_model: v }))
+              : null
+          }
+          advanced={
+            status && (
+              <>
+                <KeyField
+                  name="gemini"
+                  label="Clave de API de Gemini"
+                  info={status.keys.gemini}
+                  placeholder="AIza…"
+                  onChanged={refresh}
+                  toast={toast}
+                />
+                <div className="field">
+                  <label htmlFor={`${id}gk`}>Modelo con clave de API</label>
+                  <input
+                    id={`${id}gk`}
+                    className="input"
+                    spellCheck={false}
+                    value={apiModel}
+                    disabled={saving}
+                    onChange={(e) => setApiModel(e.target.value)}
+                    onBlur={() => apiModel.trim() !== form.gemini_model && save({ gemini_model: apiModel.trim() })}
+                  />
+                </div>
+                <p className="hint">Solo se usa si Antigravity no tiene sesión. Se crea en aistudio.google.com/apikey.</p>
+              </>
+            )
+          }
+        />
 
         <div className="ai-limits">
           <div className="field">

@@ -43,7 +43,7 @@ Cada rutina se ve como un **rollo de pianola**: cada clic, texto o atajo es una 
 | **Avisos sonoros** | Un sonido al empezar y otro al terminar de grabar, para saberlo sin mirar. |
 | **Varios monitores** | Las rutinas se adaptan si cambia la resolución, el escalado o el número de pantallas. Puedes grabar o reproducir en una sola pantalla. |
 | **Vídeo de la grabación** | Mientras grabas se guarda un vídeo ligero de la pantalla. En el editor lo ves junto a los pasos, al milisegundo, con el cursor y las teclas pulsadas encima. |
-| **Volver al inicio con IA** | Opcional, para juegos: antes de repetir, Claude Code o Gemini comparan la pantalla con cómo empezó la grabación y llevan al personaje y la cámara al mismo sitio. |
+| **Volver al inicio con IA** | Opcional, para juegos: antes de repetir, Claude o Gemini (conectados con tu cuenta) comparan la pantalla con cómo empezó la grabación y llevan al personaje y la cámara al mismo sitio. |
 | **Editor** | Recorta el inicio o el final, cambia esperas, reordena, corrige textos y añade pasos a mano (abrir web, abrir programa, esperar…). |
 | **Historial** | Cada reproducción queda anotada: cuándo, cuánto duró, cuántas vueltas dio y cómo terminó. |
 | **Exportar e importar** | Pasa una rutina a otro PC en un archivo. |
@@ -181,6 +181,13 @@ Pulsa **Recortar** (tijeras). Mueve **Empieza en** y **Termina en**: en el rollo
 
 Sirve, por ejemplo, para quitar el clic con el que cambiaste de ventana al empezar o los últimos segundos antes de pulsar F9.
 
+**Con vídeo**, el recorte se ve sobre la grabación: al mover **Empieza en** o **Termina en**, el vídeo salta justo al punto del corte. Lo que se quita aparece rayado, en la imagen y en la barra de tiempo.
+
+- **Ver cómo queda** reproduce solo la parte que se conserva, de principio a fin.
+- **Ver el inicio que se quita** y **Ver el final que se quita** enseñan los segundos que vas a quitar, para comprobar que no sobra ni falta nada.
+
+![Recorte con vídeo: arriba los deslizadores; debajo el vídeo con «Se conserva de 00:01.613 a 00:03.401», los botones Ver cómo queda, Ver el inicio que se quita y Ver el final que se quita, la imagen rayada con el aviso «Esta parte se quita» y la barra de tiempo con los dos extremos rayados](docs/capturas/16-recortar-video.png)
+
 ### Grabar juegos (tiempo exacto)
 
 Al grabar, en «Qué vas a grabar», elige **Juegos (tiempo exacto)**. En este modo:
@@ -219,17 +226,21 @@ Para repetir una rutina de juego, el personaje tiene que empezar en el mismo sit
 
 ![Opciones de una rutina de juego: interruptor «Volver al punto de inicio con IA», miniatura del punto de inicio, selector Claude Code o Gemini e interruptor «Antes de cada vuelta»](docs/capturas/14-ia-inicio.png)
 
-1. En **Ajustes → Volver al inicio con IA**, vincula al menos un motor:
-   - **Claude Code:** instálalo desde [claude.com/claude-code](https://claude.com/claude-code), escribe `claude` en una terminal e inicia sesión. Rutinas lo detecta solo. Si prefieres, guarda una clave de API de Anthropic.
-   - **Gemini:** crea una clave gratuita en [aistudio.google.com/apikey](https://aistudio.google.com/apikey) y pégala. Se guarda cifrada con tu usuario de Windows, o en Linux en el llavero del sistema (si no hay, en un archivo que solo tu usuario puede leer). No se vuelve a mostrar.
-2. Pulsa **Probar conexión**.
+1. En **Ajustes → Volver al inicio con IA**, conecta al menos un servicio con tu cuenta, sin claves. Cada uno se conecta a través de su aplicación:
+   - **Claude**, con la aplicación [Claude Code](https://claude.com/claude-code).
+   - **Gemini**, con la aplicación [Antigravity](https://antigravity.google) de Google.
+
+   Si no tienes la aplicación, **Descargar** te lleva a su página. Con la aplicación instalada, pulsa **Conectar**: se abre una ventana, inicias sesión en el navegador y Rutinas lo detecta solo. Si ya habías iniciado sesión en la aplicación, aparece directamente como **Conectado**. Rutinas no ve ni guarda tu contraseña: la sesión la guarda la propia aplicación.
+2. Pulsa **Probar conexión**. Puedes elegir el modelo: uno rápido tarda menos en cada intento y uno preciso acierta más.
 3. En la rutina, activa **Volver al punto de inicio con IA**, elige el motor y si quieres hacerlo **antes de cada vuelta** o solo antes de la primera.
 
-![Ajustes de IA: estado de Claude Code y Gemini, clave de API, modelo, intentos y tiempo máximo; y a la derecha los ajustes del vídeo](docs/capturas/15-ajustes-ia.png)
+![Ajustes de IA: Claude (con Claude Code) y Gemini (con Antigravity) conectados, con Probar conexión, el modelo y la opción de usar una clave de API; debajo, intentos y tiempo máximo; a la derecha, los ajustes del vídeo](docs/capturas/15-ajustes-ia.png)
+
+Si prefieres pagar por uso, en **Usar una clave de API en su lugar** puedes guardar una clave de Anthropic o de Gemini. Se guarda cifrada con tu usuario de Windows, o en Linux en el llavero del sistema (si no hay, en un archivo que solo tu usuario puede leer), y no se vuelve a mostrar.
 
 A tener en cuenta:
 
-- Cada intento tarda unos segundos y tiene un coste pequeño en tu cuenta del motor elegido. Se para al coincidir o al llegar a los **intentos** o el **tiempo máximo** de Ajustes. Si no lo consigue, la rutina se reproduce igual y te avisa al terminar.
+- Cada intento tarda unos segundos (unos 5 con Claude y entre 10 y 15 con Gemini) y gasta un poco del uso incluido en tu cuenta del servicio elegido. Se para al coincidir o al llegar a los **intentos** o el **tiempo máximo** de Ajustes. Si no lo consigue, la rutina se reproduce igual y te avisa al terminar.
 - La IA solo puede usar las teclas de movimiento y las que ya usa la rutina, con pulsaciones cortas; nunca Escape, Windows ni atajos del sistema. **F10** la detiene en cualquier momento.
 - Funciona mejor con sitios fáciles de reconocer. En escenas muy parecidas o con mucho movimiento puede no acertar.
 - Lo mismo que con cualquier macro: revisa las normas del juego antes de usarlo en partidas online.
@@ -307,7 +318,7 @@ En Windows la app trabaja en píxeles físicos (es consciente del escalado por m
 | Motor | **pynput** (captura y reproducción global de ratón y teclado), **screeninfo** (monitores) | Grabar y repetir en Windows y X11 |
 | Modo juegos | **Raw Input** y **SendInput** de Win32 (vía `ctypes`); en Linux **uinput** (con **XTest** de reserva) y **XInput2 Raw**; temporizador de 1 ms | Teclas mantenidas y cámara con tiempo exacto |
 | Vídeo | **mss** (captura) y **Pillow** (JPEG), en dos hilos | Vídeo ligero sincronizado con los pasos |
-| IA (opcional) | **Claude Code** sin interfaz (`claude -p` con salida JSON) y la API de **Gemini** | Volver al punto de inicio antes de repetir |
+| IA (opcional) | **Claude Code** (`claude -p`) y **Antigravity** (`agy -p`) sin interfaz, con salida JSON validada; la API de **Gemini** como alternativa | Volver al punto de inicio antes de repetir |
 | Empaquetado | **PyInstaller**, **Inno Setup** (`.exe`), `dpkg-deb` (`.deb`) | Instaladores sin dependencias |
 | Automatización | **GitHub Actions** | Prueba, compila y publica los instaladores en Releases |
 | Pruebas | **pytest** (con `xvfb` en Linux) | Compilador de pasos, reproductor, atajos, monitores |

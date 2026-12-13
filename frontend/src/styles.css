@@ -2319,3 +2319,166 @@ pre.cmd {
     box-shadow: 0 0 0 5px var(--wood), 0 8px 18px -8px rgba(42, 31, 26, 0.55);
   }
 }
+
+/* ── Recorte sobre el vídeo ─────────────────────────────────────── */
+.trim-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--rust-wash);
+}
+.trim-preview-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  color: var(--rust-deep);
+  font-size: var(--fs-sm);
+}
+.trim-preview-text strong {
+  color: var(--ink);
+}
+.stage[data-cut="true"] img {
+  filter: grayscale(0.85) brightness(0.7);
+}
+.stage[data-cut="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(-45deg, rgba(146, 53, 34, 0.28) 0 10px, transparent 10px 22px);
+  pointer-events: none;
+}
+.stage-cut,
+.stage-range {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--r-sm);
+  background: var(--rust-deep);
+  color: var(--wood-text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  pointer-events: none;
+}
+.stage-range {
+  background: var(--felt-deep);
+}
+.stage-cut + .stage-range {
+  top: 46px;
+}
+.scrub-trim {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 10px;
+  height: 6px;
+  pointer-events: none;
+}
+.scrub-trim i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.scrub-trim .cut {
+  border-radius: 3px;
+  background: repeating-linear-gradient(-45deg, var(--rust) 0 3px, var(--rust-wash) 3px 6px);
+}
+.scrub-trim .keep {
+  top: -5px;
+  bottom: -5px;
+  border-left: 2px solid var(--felt-deep);
+  border-right: 2px solid var(--felt-deep);
+}
+
+/* ── Conectar motores de IA ─────────────────────────────────────── */
+.ai-provider-head .hint {
+  display: block;
+  margin-top: 1px;
+}
+.ai-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  background: var(--leaf-2);
+  color: var(--ink-2);
+}
+.ai-pill[data-state="ok"] {
+  background: var(--felt-wash);
+  color: var(--felt-deep);
+}
+.ai-pill[data-state="todo"],
+.ai-pill[data-state="missing"] {
+  background: var(--rust-wash);
+  color: var(--rust-deep);
+}
+.ai-detail {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.ai-wait {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--leaf-2);
+  font-size: var(--fs-sm);
+}
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ai-actions:empty {
+  display: none;
+}
+a.btn {
+  text-decoration: none;
+}
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rust-deep);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ai-advanced summary {
+  width: fit-content;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.ai-advanced summary:hover {
+  color: var(--ink);
+}
+.ai-advanced-body {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+}
+/* Las franjas de «se quita» van sobre la imagen, pero debajo de cursor, tiempo y teclas. */
+.stage .cursor-mark,
+.stage .stage-time,
+.stage .stage-keys {
+  z-index: 1;
+}
+.scrub-trim {
+  z-index: 2;
+}
