@@ -92,9 +92,11 @@ jobs:
           grep -iv '^pynput' requirements.txt > "$RUNNER_TEMP/base.txt"
           python -m pip install -r "$RUNNER_TEMP/base.txt" pyinstaller pytest python-xlib six
           python -m pip install --no-deps "pynput>=1.8.1"
-      - name: Pruebas
+      - name: Pruebas (con pantalla virtual X11)
         working-directory: backend
-        run: python -m pytest -q tests
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb > /dev/null
+          xvfb-run -a python -m pytest -q tests
 
       - name: Versión
         run: echo "VERSION=$(python -c 'import sys; sys.path.insert(0, "backend"); from rutinas_project.version import __version__; print(__version__)')" >> "$GITHUB_ENV"
@@ -104,7 +106,6 @@ jobs:
 
       - name: Comprobar que el ejecutable arranca (con pantalla virtual X11)
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb > /dev/null
           export RUTINAS_DATA_DIR="$RUNNER_TEMP/rutinas-data" RUTINAS_PORT=8790 RUTINAS_NO_BROWSER=1
           xvfb-run -a -s "-screen 0 1920x1080x24" ./build/dist/Rutinas/rutinas &
           for i in $(seq 1 40); do curl -sf http://127.0.0.1:8790/api/status && break; sleep 1; done
