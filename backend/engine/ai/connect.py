@@ -11,7 +11,7 @@ import shutil
 import subprocess
 
 from ..platform_utils import IS_WINDOWS
-from . import antigravity, claude_code
+from . import antigravity, claude_code, codex
 
 
 def login_command(provider_id: str) -> list[str] | None:
@@ -23,6 +23,9 @@ def login_command(provider_id: str) -> list[str] | None:
         cli = antigravity.find_cli()
         # Antigravity pide iniciar sesión con Google al abrirse si no hay sesión.
         return [cli] if cli else None
+    if provider_id == "codex":
+        cli = codex.cli_command()
+        return [*cli, "login"] if cli else None
     return None
 
 
@@ -67,7 +70,7 @@ def open_terminal(cmd: list[str], title: str) -> bool:
 
 def connect(provider_id: str) -> dict:
     cmd = login_command(provider_id)
-    app = "Claude Code" if provider_id == "claude" else "Antigravity"
+    app = {"claude": "Claude Code", "gemini": "Antigravity", "codex": "Codex CLI"}[provider_id]
     if not cmd:
         return {"opened": False, "message": f"{app} no está instalado en este equipo."}
     if provider_id == "gemini":

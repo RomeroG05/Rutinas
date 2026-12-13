@@ -17,7 +17,7 @@ export function PlayBar({ status, stopKey, onStop }: { status: EngineStatus; sto
   const idx = (p.step_index ?? -1) + 1;
   let fraction = 0;
   if (status.state === "playing" && p.iteration_length > 0 && p.step_offset !== undefined && p.step_started) {
-    const within = p.step_offset + (Date.now() / 1000 - p.step_started);
+    const within = p.step_offset + (p.phase === "click_check" ? 0 : Date.now() / 1000 - p.step_started);
     fraction = Math.min(within / p.iteration_length, 1);
   }
   const key = stopKey;
@@ -37,7 +37,9 @@ export function PlayBar({ status, stopKey, onStop }: { status: EngineStatus; sto
                 ? p.realign.attempt > 0 && p.realign.state !== "aligned"
                   ? `Volviendo al punto de inicio con ${p.realign.provider} · intento ${p.realign.attempt} de ${p.realign.max} · ${p.realign.message}`
                   : `Volviendo al punto de inicio · ${p.realign.message}`
-                : `Vuelta ${iteration}${repeat === 0 ? " · sin fin" : ` de ${repeat}`} · paso ${idx} de ${total}`}
+                : p.phase === "click_check"
+                  ? `Buscando el control del paso ${idx} con IA…`
+                  : `Vuelta ${iteration}${repeat === 0 ? " · sin fin" : ` de ${repeat}`} · paso ${idx} de ${total}`}
         </div>
       </div>
       <div className="progress" aria-hidden="true">

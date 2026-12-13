@@ -11,7 +11,7 @@ import { PlayBar } from "./components/PlayBar";
 import { Toasts } from "./components/Toasts";
 import { Notices } from "./components/Notices";
 import { go, useEngineStatus, useRoute, useToasts } from "./hooks";
-import type { RoutineSummary, SystemInfo, AppSettings } from "./types";
+import type { RoutineSummary, SystemInfo, AppSettings, RecordMode } from "./types";
 
 export default function App() {
   const route = useRoute();
@@ -84,9 +84,10 @@ export default function App() {
     labels: { start_record_key: "F8", stop_record_key: "F9", abort_play_key: "F10" },
   };
 
-  const startRecording = async (name: string, monitor: number | null, mode: "normal" | "game") => {
+  const startRecording = async (name: string, monitor: number | null, mode: RecordMode) => {
     try {
       setStatus(await api.startRecording(name, monitor, mode));
+      setSystem((s) => s && { ...s, settings: { ...s.settings, record_monitor: monitor, record_mode: mode } });
       setRecordOpen(false);
     } catch (e) {
       push((e as Error).message, "error");

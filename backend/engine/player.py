@@ -12,10 +12,10 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from .hotkeys import ComboTracker, Hotkey
-from .gameinput import GameOutput, precise_timer
+from .gameinput import GameOutput, mouse_button, precise_timer
 from .keys import dict_to_key, key_id, key_to_dict
 from .platform_utils import IS_LINUX, IS_WINDOWS
-from .screens import PointMapper, get_monitors
+from .screens import PointMapper, get_monitors, locate
 
 log = logging.getLogger("engine")
 
@@ -36,10 +36,13 @@ DEFAULT_OPTIONS = {
     "coords": "auto",
     "moves": True,
     "pause_between": 1.0,  # s entre repeticiones
+    "start_delay": 0.0,    # s adicionales en la cuenta atrás de esta rutina
     # Modo juegos: dejar la cámara igual que al empezar antes de cada vuelta (en local, sin IA)
     "cam_reset": True,
+    "cursor_recovery": False,
     # Retorno automático al mismo sitio con IA (modo juegos)
     "ai_return": False,
+    "ai_clicks": False,
     "ai_each": False,      # antes de cada vuelta (si no, solo antes de la primera)
     "ai_provider": "claude",
 }
@@ -61,6 +64,10 @@ def normalize_options(raw: dict | None) -> dict:
         o["pause_between"] = min(max(float(o["pause_between"]), 0.0), 3600.0)
     except (TypeError, ValueError):
         o["pause_between"] = 1.0
+    try:
+        o["start_delay"] = min(max(0.0, float(o["start_delay"])), 30.0)
+    except (TypeError, ValueError, OverflowError):
+        o["start_delay"] = 0.0
     o["moves"] = bool(o["moves"])
     if o["coords"] not in ("auto", "smart", "proportional", "absolute"):
         o["coords"] = "auto"
@@ -73,9 +80,11 @@ def normalize_options(raw: dict | None) -> dict:
         o["monitor"] = "auto"
     o["only"] = bool(o["only"]) and o["monitor"] != "auto"
     o["cam_reset"] = bool(o["cam_reset"])
+    o["cursor_recovery"] = bool(o["cursor_recovery"])
     o["ai_return"] = bool(o["ai_return"])
+    o["ai_clicks"] = bool(o["ai_clicks"])
     o["ai_each"] = bool(o["ai_each"])
-    if o["ai_provider"] not in ("claude", "gemini"):
+    if o["ai_provider"] not in ("claude", "gemini", "codex"):
         o["ai_provider"] = "claude"
     return o
 
@@ -102,8 +111,10 @@ class RealignPlan:
 
 class Player:
     def __init__(self, steps: list[dict], screens: list[dict], options: dict, abort_key: Hotkey | None,
-                 on_progress: Callable[[dict], None], realign: RealignPlan | None = None):
+                 on_progress: Callable[[dict], None], realign: RealignPlan | None = None, visual_clicks=None):
         self.realign = realign
+        self.visual_clicks = visual_clicks
+        self._click_offset = (0, 0)
         self.notes: list[str] = []  # avisos para el resultado (p. ej. el retorno con IA no lo logró)
         self.steps = steps
         self.screens = screens
@@ -200,6 +211,7 @@ class Player:
                 pass
         if hasattr(self, "_game_buttons"):
             self._game_buttons.clear()
+        self._click_offset = (0, 0)
 
     # -- ejecución --------------------------------------------------------
     def run(self) -> tuple[str, str | None]:
@@ -246,9 +258,9 @@ class Player:
                     self._step_start = start
                     if self._keep(step):
                         self._exec(step)
-                    if step.get("type") in GAME_STEPS:
+                    if step.get("type") in GAME_STEPS or step.get("timed"):
                         # Horario fijo: los pequeños retrasos no se acumulan.
-                        clock = start + self._scaled(sum(float(p.get("dt", 0)) for p in step.get("path") or []))
+                        clock = self._step_start + self._scaled(sum(float(p.get("dt", 0)) for p in step.get("path") or []))
                     else:
                         clock = time.perf_counter()
                 # Al terminar cada vuelta no queda ninguna tecla ni botón pulsado.
@@ -312,8 +324,10 @@ class Player:
             return True
         t = s.get("type")
         point = None
-        if t in ("click", "scroll"):
+        if t in ("click", "scroll", "mouse_down", "wheel"):
             point = s.get("pos")
+        elif t == "mouse_up" and s.get("pos") is not None:
+            return s.get("button", "left") in self._game_buttons
         elif t == "drag":
             path = s.get("path") or []
             point = path[0]["p"] if path else None
@@ -321,7 +335,9 @@ class Player:
             # Tras un clic en otra pantalla, lo que se teclea iba a una ventana de esa pantalla.
             self._focus_outside = not self._on_target(point)
             return not self._focus_outside
-        if t in ("text", "key", "hotkey"):
+        if t == "key_up" and key_id(s["key"]) in self._game_keys:
+            return True  # soltar aunque el foco haya cambiado durante la pulsación
+        if t in ("text", "key", "hotkey", "key_down", "key_up"):
             return not self._focus_outside
         return True
 
@@ -339,15 +355,33 @@ class Player:
 
     def _do_mouse_down(self, s):
         name = s.get("button") or "left"
-        self.out.button(name, True)
+        target = None
+        if "pos" in s:
+            x, y = self._mapped_cursor(s["pos"])
+            target = self._click_position(s, (x, y))
+            if target != (x, y):
+                before = time.perf_counter()
+                self.out.move_absolute(*target)
+                self._wait(0.025)  # el juego puede actualizar el control bajo el cursor en el siguiente fotograma
+                self._step_start += time.perf_counter() - before
+            if name == "left":
+                self._click_offset = target[0] - x, target[1] - y
+        self.out.button(name, True, target)
         self._game_buttons.add(name)
 
     def _do_mouse_up(self, s):
         name = s.get("button") or "left"
-        self.out.button(name, False)
+        target = None
+        if "pos" in s and (not self.only or self._on_target(s["pos"])):
+            target = self._mapped_cursor(s["pos"])
+        self.out.button(name, False, target)
         self._game_buttons.discard(name)
+        if name == "left":
+            self._click_offset = (0, 0)
 
     def _do_wheel(self, s):
+        if "pos" in s:
+            self.out.move_absolute(*self._mapped_cursor(s["pos"]))
         self.out.wheel(int(s.get("dx", 0)), int(s.get("dy", 0)))
 
     def _do_look(self, s):
@@ -359,10 +393,37 @@ class Player:
             self.out.move_relative(int(p.get("dx", 0)), int(p.get("dy", 0)))
 
     def _button(self, name):
-        return getattr(self.Button, name or "left", self.Button.left)
+        return mouse_button(self.Button, name)
+
+    def _mapped_cursor(self, pos) -> tuple[int, int]:
+        x, y = self.mapper.map(pos)
+        dx, dy = self._click_offset
+        return x + dx, y + dy
 
     def _goto(self, pos):
-        self.mouse.position = self.mapper.map(pos)
+        self.mouse.position = self._mapped_cursor(pos)
+
+    def _click_position(self, step, position: tuple[int, int]) -> tuple[int, int]:
+        if (self.visual_clicks is None or step.get("button", "left") != "left" or "rt" not in step
+                or self._game_keys or self._game_buttons):
+            return position
+
+        from .ai.base import Cancelled, ProviderError
+
+        x, y = position
+        mon = self.mapper.cur[locate(x, y, self.mapper.cur)]
+        region = (mon["x"], mon["y"], mon["width"], mon["height"])
+        before = time.perf_counter()
+        try:
+            target = self.visual_clicks.locate(step, (x, y), region, self._abort,
+                                              lambda: self.on_progress({"phase": "click_check"}))
+        except Cancelled as exc:
+            raise Aborted() from exc
+        except (ProviderError, OSError) as exc:
+            raise ProviderError(f"Se detuvo antes del clic de {step['rt']:.2f} s: {exc}") from exc
+        self._wait(0)
+        self._step_start += time.perf_counter() - before
+        return target
 
     def _exec(self, s: dict):
         t = s.get("type")
@@ -382,6 +443,15 @@ class Player:
                     kept.append({**p, "dt": acc})
                     acc = 0.0
             path = kept
+        if s.get("timed"):
+            t = self._step_start
+            for i, p in enumerate(path):
+                t += self._scaled(p.get("dt", 0))
+                if not self.opt["moves"] and i < len(path) - 1:
+                    continue
+                self._wait_until(t)
+                self.out.move_absolute(*self._mapped_cursor(p["p"]))
+            return
         if not self.opt["moves"]:
             self._wait(self._scaled(sum(float(p.get("dt", 0)) for p in path)))
             if path:
@@ -392,7 +462,7 @@ class Player:
             self._goto(p["p"])
 
     def _do_click(self, s):
-        self._goto(s["pos"])
+        self.mouse.position = self._click_position(s, self._mapped_cursor(s["pos"]))
         self._wait(0.02)
         btn = self._button(s.get("button"))
         count = max(1, int(s.get("count", 1)))

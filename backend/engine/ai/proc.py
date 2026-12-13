@@ -16,7 +16,7 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         if IS_WINDOWS:
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           creationflags=subprocess.CREATE_NO_WINDOW)
+                           creationflags=subprocess.CREATE_NO_WINDOW, check=True, timeout=4)
         else:
             os.killpg(proc.pid, signal.SIGKILL)
     except Exception:

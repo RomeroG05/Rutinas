@@ -1,4 +1,5 @@
 import type {
+  RecordMode,
   AiProviderId,
   AiStatus,
   AppSettings,
@@ -60,7 +61,7 @@ export const api = {
   runs: (routineId?: number) =>
     request<{ runs: Run[] }>(`runs${routineId ? `?routine=${routineId}` : ""}`).then((r) => r.runs),
 
-  startRecording: (name: string, monitor: number | null, mode: "normal" | "game") =>
+  startRecording: (name: string, monitor: number | null, mode: RecordMode) =>
     post<EngineStatus>("record/start", { name, monitor, mode }),
   stopRecording: () => post<EngineStatus>("record/stop"),
   cancelRecording: () => post<EngineStatus>("record/cancel"),

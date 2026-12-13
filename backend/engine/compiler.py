@@ -281,28 +281,28 @@ LOOK_GAP = 0.25     # s sin mover el ratón: empieza otro tramo de cámara
 LOOK_BUCKET = 0.008  # s: las lecturas del ratón se agrupan en tramos de 8 ms (125 por segundo)
 
 
-def compile_game_events(events: list[dict]) -> list[dict]:
+def compile_game_events(events: list[dict], monitors: list[dict] | None = None) -> list[dict]:
     """Modo juego: cada pulsación y suelta con su momento exacto, y la cámara en relativo.
 
-    Pasos que produce (todos instantáneos salvo «look»):
+    Pasos que produce (todos instantáneos salvo los recorridos):
       key_down / key_up       {"key": {...}}
       mouse_down / mouse_up   {"button": "left"}
       wheel                   {"dx": 0, "dy": -1}
       look                    {"path": [{"dx", "dy", "dt"}, ...]}  movimiento relativo
+      move                    {"path": [{"p", "dt"}, ...], "timed": true}  cursor libre
     «delay» es el tiempo desde que terminó el paso anterior.
     """
     steps: list[dict] = []
     prev_end = None
-    look = None
-    look_last = 0.0   # última lectura del ratón
+    motion = None
+    motion_last = 0.0  # última lectura del ratón
     bucket_t = 0.0    # inicio del punto actual del recorrido
     keys_down: set[str] = set()
     buttons_down: set[str] = set()
 
     def emit(step, t):
         nonlocal prev_end
-        if step["type"] != "look":
-            close_look()  # solo una acción real corta el movimiento de cámara
+        close_motion()  # una acción real o un cambio de modo corta el recorrido
         step["id"] = new_id()
         # El primer paso espera lo mismo que tardaste en empezar (como mucho 1 s).
         wait = t - prev_end if prev_end is not None else min(t, FIRST_DELAY_CAP)
@@ -312,32 +312,41 @@ def compile_game_events(events: list[dict]) -> list[dict]:
         prev_end = t
         return step
 
-    def close_look():
-        nonlocal look, prev_end
-        if look is not None:
+    def close_motion():
+        nonlocal motion, prev_end
+        if motion is not None:
             prev_end = bucket_t
-            look = None
+            motion = None
 
     for e in events:
         kind, t = e["k"], float(e["t"])
+        if kind == "move" and monitors is not None:
+            if motion is None or motion["type"] != "move" or t - motion_last > LOOK_GAP or len(motion["path"]) >= 20000:
+                motion = emit({"type": "move", "timed": True, "path": []}, t)
+                bucket_t = t
+            motion["path"].append({"p": encode_point(e["x"], e["y"], monitors), "dt": round(t - bucket_t, 4)})
+            bucket_t = t
+            motion_last = t
+            continue
         if kind == "rel":
             dx, dy = int(e["dx"]), int(e["dy"])
             if not dx and not dy:
                 continue
-            if look is not None and t - look_last > LOOK_GAP:
-                close_look()
-            if look is None:
-                look = emit({"type": "look", "path": []}, t)
-                look["path"].append({"dx": dx, "dy": dy, "dt": 0.0})
+            if motion is not None and (motion["type"] != "look" or t - motion_last > LOOK_GAP):
+                close_motion()
+            if motion is None:
+                motion = emit({"type": "look", "path": []}, t)
+                motion["path"].append({"dx": dx, "dy": dy, "dt": 0.0})
                 bucket_t = t
-            elif t - bucket_t < LOOK_BUCKET:
-                look["path"][-1]["dx"] += dx
-                look["path"][-1]["dy"] += dy
+            elif monitors is None and t - bucket_t < LOOK_BUCKET:
+                motion["path"][-1]["dx"] += dx
+                motion["path"][-1]["dy"] += dy
             else:
-                look["path"].append({"dx": dx, "dy": dy, "dt": round(t - bucket_t, 4)})
+                motion["path"].append({"dx": dx, "dy": dy, "dt": round(t - bucket_t, 4)})
                 bucket_t = t
-            look_last = t
+            motion_last = t
             continue
+        pos = {"pos": encode_point(e["x"], e["y"], monitors)} if monitors is not None and e.get("cursor") else {}
         if kind == "kdown":
             kid = key_id(e["key"])
             if kid in keys_down:
@@ -354,15 +363,15 @@ def compile_game_events(events: list[dict]) -> list[dict]:
             if e["b"] in buttons_down:
                 continue
             buttons_down.add(e["b"])
-            emit({"type": "mouse_down", "button": e["b"]}, t)
+            emit({"type": "mouse_down", "button": e["b"], **pos}, t)
         elif kind == "up":
             if e["b"] not in buttons_down:
                 continue
             buttons_down.discard(e["b"])
-            emit({"type": "mouse_up", "button": e["b"]}, t)
+            emit({"type": "mouse_up", "button": e["b"], **pos}, t)
         elif kind == "scroll":
-            emit({"type": "wheel", "dx": int(e["dx"]), "dy": int(e["dy"])}, t)
-    close_look()
+            emit({"type": "wheel", "dx": int(e["dx"]), "dy": int(e["dy"]), **pos}, t)
+    close_motion()
     return steps
 
 

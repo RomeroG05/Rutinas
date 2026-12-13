@@ -40,7 +40,7 @@ export function keyLabel(k: KeyDef): string {
   return `Tecla ${k.vk ?? "?"}`;
 }
 
-export const BUTTON_LABEL = { left: "izquierdo", right: "derecho", middle: "central" } as const;
+export const BUTTON_LABEL = { left: "izquierdo", right: "derecho", middle: "central", x1: "lateral X1", x2: "lateral X2" } as const;
 
 export function monitorLabel(p: Pos): string {
   return `Monitor ${p.m + 1}`;

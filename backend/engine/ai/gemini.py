@@ -106,17 +106,21 @@ class GeminiProvider(VisionAgentProvider):
 
     def compare(self, anchor_jpeg: bytes, current_jpeg: bytes, ctx: AlignContext,
                 cancel: threading.Event, timeout: float) -> Correction:
+        data = self.ask_images(build_prompt(ctx), anchor_jpeg, current_jpeg, RESPONSE_SCHEMA, cancel, timeout)
+        return parse_correction(data, ctx.allowed_keys)
+
+    def ask_images(self, prompt, reference, current, schema, cancel, timeout) -> dict:
         def img(data: bytes) -> dict:
             return {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(data).decode("ascii")}}
 
         body = {
             "contents": [{"role": "user", "parts": [
-                {"text": build_prompt(ctx)},
-                {"text": "REFERENCE:"}, img(anchor_jpeg),
-                {"text": "CURRENT:"}, img(current_jpeg),
+                {"text": prompt},
+                {"text": "REFERENCE:"}, img(reference),
+                {"text": "CURRENT:"}, img(current),
             ]}],
             "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json",
-                                 "responseSchema": _openapi(RESPONSE_SCHEMA)},
+                                 "responseSchema": _openapi(schema)},
         }
         try:
             res = self._call(body, cancel, timeout)
@@ -131,4 +135,4 @@ class GeminiProvider(VisionAgentProvider):
         except (KeyError, IndexError, TypeError):
             reason = (res.get("promptFeedback") or {}).get("blockReason") or "respuesta vacía"
             raise ProviderError(f"Gemini no devolvió una propuesta ({reason}).")
-        return parse_correction(extract_json(text), ctx.allowed_keys)
+        return extract_json(text)

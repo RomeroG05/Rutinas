@@ -40,7 +40,7 @@ EV_SYN, EV_KEY, EV_REL = 0x00, 0x01, 0x02
 SYN_REPORT = 0
 REL_X, REL_Y, REL_HWHEEL, REL_WHEEL = 0x00, 0x01, 0x06, 0x08
 BTN_LEFT, BTN_RIGHT, BTN_MIDDLE = 0x110, 0x111, 0x112
-BUTTONS = {"left": BTN_LEFT, "right": BTN_RIGHT, "middle": BTN_MIDDLE}
+BUTTONS = {"left": BTN_LEFT, "right": BTN_RIGHT, "middle": BTN_MIDDLE, "x1": 0x113, "x2": 0x114}
 BUS_USB = 0x03
 
 
@@ -229,7 +229,7 @@ class LinuxInput:
             from Xlib.ext import xtest
 
             xtest.fake_input(self._xtest, X.ButtonPress if down else X.ButtonRelease,
-                             {"left": 1, "middle": 2, "right": 3}.get(name, 1))
+                             {"left": 1, "middle": 2, "right": 3, "x1": 8, "x2": 9}.get(name, 1))
             self._xtest.sync()
             return True
         return False

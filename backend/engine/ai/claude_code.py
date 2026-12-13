@@ -228,6 +228,13 @@ class ClaudeCodeProvider(VisionAgentProvider):
         payload = self._run("Answer only with the word OK.", {}, None, None, 90)
         return f"Respuesta recibida ({payload.get('duration_ms', 0) / 1000:.1f} s)."
 
+    def ask_images(self, prompt, reference, current, schema, cancel, timeout) -> dict:
+        prompt += ("\nOpen reference.jpg (REFERENCE) and current.jpg (CURRENT) with Read. "
+                   "Return the JSON object only.")
+        payload = self._run(prompt, {"reference.jpg": reference, "current.jpg": current}, schema, cancel, timeout)
+        data = payload.get("structured_output")
+        return data if isinstance(data, dict) else extract_json(str(payload.get("result", "")))
+
     # -- sesión abierta (rápida) ----------------------------------------------
     def _session_command(self, cli: str) -> tuple[list[str], dict]:
         cmd = [cli, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",

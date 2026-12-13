@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from engine.compiler import new_id, text_from_chars
+from engine.gameinput import MOUSE_BUTTONS
 from engine.player import normalize_options
 
 MAX_STEPS = 20000
@@ -52,33 +53,34 @@ def _key(k) -> dict:
     return out
 
 
-def _path(path) -> list[dict]:
+def _path(path, precision=3) -> list[dict]:
     if not isinstance(path, list) or not path:
         raise ValidationError("Recorrido de ratón vacío.")
-    return [{"p": _pos(pt.get("p")), "dt": round(_num(pt.get("dt"), 0, 600), 3)}
+    return [{"p": _pos(pt.get("p")), "dt": round(_num(pt.get("dt"), 0, 600), precision)}
             for pt in path[:20000] if isinstance(pt, dict)]
-
-
-BUTTONS = ("left", "right", "middle")
 
 
 def clean_step(s) -> dict:
     if not isinstance(s, dict):
         raise ValidationError("Paso no válido.")
     t = s.get("type")
+    timed = t == "move" and s.get("timed") is True
+    exact = timed or t in ("key_down", "key_up", "mouse_down", "mouse_up", "wheel", "look")
     out = {"id": str(s.get("id") or new_id())[:20], "type": t,
-           "delay": round(_num(s.get("delay"), 0, 3600), 3)}
+           "delay": round(_num(s.get("delay"), 0, 3600), 4 if exact else 3)}
     if s.get("note"):
         out["note"] = str(s["note"])[:200]
     if s.get("rt") is not None:  # momento de la grabación (vídeo)
         out["rt"] = round(_num(s.get("rt"), 0, 86400), 4)
     if t in ("move", "drag"):
-        out["path"] = _path(s.get("path"))
+        out["path"] = _path(s.get("path"), 4 if timed else 3)
+        if timed:
+            out["timed"] = True
         if t == "drag":
-            out["button"] = s.get("button") if s.get("button") in BUTTONS else "left"
+            out["button"] = s.get("button") if s.get("button") in MOUSE_BUTTONS else "left"
     elif t == "click":
         out["pos"] = _pos(s.get("pos"))
-        out["button"] = s.get("button") if s.get("button") in BUTTONS else "left"
+        out["button"] = s.get("button") if s.get("button") in MOUSE_BUTTONS else "left"
         out["count"] = _int(s.get("count"), 1, 3, 1)
         out["hold"] = round(_num(s.get("hold"), 0, 10, 0.05), 3)
     elif t == "scroll":
@@ -112,7 +114,7 @@ def clean_step(s) -> dict:
     elif t in ("key_down", "key_up"):
         out["key"] = _key(s.get("key"))
     elif t in ("mouse_down", "mouse_up"):
-        out["button"] = s.get("button") if s.get("button") in BUTTONS else "left"
+        out["button"] = s.get("button") if s.get("button") in MOUSE_BUTTONS else "left"
     elif t == "wheel":
         out["dx"] = _int(s.get("dx"), -500, 500)
         out["dy"] = _int(s.get("dy"), -500, 500)
@@ -137,6 +139,8 @@ def clean_step(s) -> dict:
         out["command"] = cmd
     else:
         raise ValidationError(f"Tipo de paso desconocido: {t!r}")
+    if t in ("mouse_down", "mouse_up", "wheel") and s.get("pos") is not None:
+        out["pos"] = _pos(s["pos"])
     return out
 
 

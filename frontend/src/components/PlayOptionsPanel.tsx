@@ -35,6 +35,9 @@ export function PlayOptionsPanel({
   abortKey,
   locked = false,
   isGame = false,
+  hasCamera = false,
+  hasCursorSamples = false,
+  hasClickVideo = false,
   hasAnchor = false,
   anchorUrl = null,
 }: {
@@ -45,6 +48,9 @@ export function PlayOptionsPanel({
   abortKey: string;
   locked?: boolean;
   isGame?: boolean;
+  hasCamera?: boolean;
+  hasCursorSamples?: boolean;
+  hasClickVideo?: boolean;
   hasAnchor?: boolean;
   anchorUrl?: string | null;
 }) {
@@ -150,6 +156,28 @@ export function PlayOptionsPanel({
         )}
 
         <div className="field">
+          <label htmlFor={`${id}start`}>Espera extra antes de empezar</label>
+          <span className="inline-field">
+            <input
+              id={`${id}start`}
+              className="input input-num num"
+              type="number"
+              min={0}
+              max={30}
+              step={0.1}
+              defaultValue={options.start_delay ?? 0}
+              onBlur={(e) => {
+                const value = e.currentTarget.valueAsNumber;
+                const delay = Number.isFinite(value) ? Math.min(30, Math.max(0, value)) : 0;
+                e.currentTarget.value = String(delay);
+                if (delay !== (options.start_delay ?? 0)) set({ start_delay: delay });
+              }}
+            />
+            <span className="hint">segundos que se suman a la cuenta atrás</span>
+          </span>
+        </div>
+
+        <div className="field">
           <span className="field-label" id={`${id}s`}>
             Velocidad
           </span>
@@ -230,8 +258,23 @@ export function PlayOptionsPanel({
           </span>
         </label>
 
-        {isGame && (
-          <AiReturnOptions options={options} set={set} hasAnchor={hasAnchor} anchorUrl={anchorUrl} />
+        {(hasCursorSamples || options.cursor_recovery) && (
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={!!options.cursor_recovery}
+              onChange={(e) => set({ cursor_recovery: e.target.checked })}
+            />
+            <span className="track" aria-hidden="true" />
+            <span>
+              <strong style={{ display: "block", fontSize: "var(--fs-md)" }}>Recuperar el cursor del vídeo</strong>
+              <span className="hint">Estima dónde se hicieron los clics en una grabación con cursor libre.</span>
+            </span>
+          </label>
+        )}
+        {(isGame || hasClickVideo || options.ai_clicks) && (
+          <AiReturnOptions options={options} set={set} hasAnchor={hasAnchor} anchorUrl={anchorUrl}
+            hasCamera={hasCamera && !options.cursor_recovery} isGame={isGame} hasClickVideo={hasClickVideo} />
         )}
 
         <div className="opt-summary num">
@@ -257,11 +300,17 @@ export function PlayOptionsPanel({
 function AiReturnOptions({
   options,
   set,
+  hasCamera,
+  isGame,
+  hasClickVideo,
   hasAnchor,
   anchorUrl,
 }: {
   options: PlayOptions;
   set: (patch: Partial<PlayOptions>) => void;
+  hasCamera: boolean;
+  isGame: boolean;
+  hasClickVideo: boolean;
   hasAnchor: boolean;
   anchorUrl: string | null;
 }) {
@@ -269,9 +318,9 @@ function AiReturnOptions({
   const [status, setStatus] = useState<AiStatus | null>(null);
 
   useEffect(() => {
-    if (!options.ai_return || status) return;
+    if ((!options.ai_return && !options.ai_clicks) || status) return;
     api.aiStatus().then(setStatus).catch(() => undefined);
-  }, [options.ai_return, status]);
+  }, [options.ai_return, options.ai_clicks, status]);
 
   const chosen = status?.providers.find((p) => p.id === options.ai_provider);
 
@@ -280,7 +329,7 @@ function AiReturnOptions({
 
   return (
     <div className="ai-return">
-      <label className="switch">
+      {hasCamera && <label className="switch">
         <input
           type="checkbox"
           checked={camOn}
@@ -296,9 +345,22 @@ function AiReturnOptions({
               : noAnchor}
           </span>
         </span>
-      </label>
+      </label>}
 
-      <label className="switch">
+      {(hasClickVideo || options.ai_clicks) && <label className="switch">
+        <input
+          type="checkbox"
+          checked={!!options.ai_clicks}
+          onChange={(e) => set({ ai_clicks: e.target.checked })}
+        />
+        <span className="track" aria-hidden="true" />
+        <span>
+          <strong style={{ display: "block", fontSize: "var(--fs-md)" }}>Buscar controles con IA</strong>
+          <span className="hint">Compara el clic grabado con la pantalla actual y detiene la rutina si no reconoce el objetivo.</span>
+        </span>
+      </label>}
+
+      {isGame && <label className="switch">
         <input
           type="checkbox"
           checked={options.ai_return}
@@ -307,18 +369,18 @@ function AiReturnOptions({
         />
         <span className="track" aria-hidden="true" />
         <span>
-          <strong style={{ display: "block", fontSize: "var(--fs-md)" }}>Volver también al mismo sitio con IA</strong>
+          <strong style={{ display: "block", fontSize: "var(--fs-md)" }}>Volver al mismo sitio con IA</strong>
           <span className="hint">
             {hasAnchor
               ? "Si el personaje acaba en otro sitio, la IA lo lleva de vuelta caminando. Solo se consulta cuando hace falta."
               : noAnchor}
           </span>
         </span>
-      </label>
+      </label>}
 
-      {options.ai_return && (
+      {(options.ai_return || options.ai_clicks) && (
         <div className="ai-return-body">
-          {anchorUrl && (
+          {options.ai_return && anchorUrl && (
             <figure className="anchor-thumb">
               <img src={anchorUrl} alt="Captura del punto de inicio de la rutina" />
               <figcaption>Punto de inicio</figcaption>
@@ -333,6 +395,7 @@ function AiReturnOptions({
                 [
                   ["claude", "Claude Code"],
                   ["gemini", "Gemini"],
+                  ["codex", "Codex"],
                 ] as [AiProviderId, string][]
               ).map(([v, l]) => (
                 <button key={v} type="button" aria-pressed={options.ai_provider === v} onClick={() => set({ ai_provider: v })}>
@@ -352,14 +415,14 @@ function AiReturnOptions({
               </span>
             )}
           </div>
-          <label className="switch">
+          {options.ai_return && <label className="switch">
             <input type="checkbox" checked={options.ai_each} onChange={(e) => set({ ai_each: e.target.checked })} />
             <span className="track" aria-hidden="true" />
             <span>
               <strong style={{ display: "block", fontSize: "var(--fs-md)" }}>Antes de cada vuelta</strong>
               <span className="hint">Si lo apagas, solo vuelve al inicio antes de la primera vuelta.</span>
             </span>
-          </label>
+          </label>}
         </div>
       )}
     </div>

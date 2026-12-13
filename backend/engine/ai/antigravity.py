@@ -158,15 +158,18 @@ class AntigravityProvider(VisionAgentProvider):
 
     def compare(self, anchor_jpeg: bytes, current_jpeg: bytes, ctx: AlignContext,
                 cancel: threading.Event, timeout: float) -> Correction:
-        prompt = (build_prompt(ctx) + "\n\nOpen and look at the two images in the current directory: "
+        data = self.ask_images(build_prompt(ctx), anchor_jpeg, current_jpeg, RESPONSE_SCHEMA, cancel, timeout)
+        return parse_correction(data, ctx.allowed_keys)
+
+    def ask_images(self, prompt, reference, current, schema, cancel, timeout) -> dict:
+        prompt += ("\n\nOpen and look at the two images in the current directory: "
                   "reference.jpg (REFERENCE) and current.jpg (CURRENT). Do not run commands or edit files. "
                   "Then answer.")
-        payload = self._run(prompt, {"reference.jpg": anchor_jpeg, "current.jpg": current_jpeg},
-                            RESPONSE_SCHEMA, cancel, timeout)
+        payload = self._run(prompt, {"reference.jpg": reference, "current.jpg": current}, schema, cancel, timeout)
         data = payload.get("structured_output")
         if not isinstance(data, dict):
             data = extract_json(str(payload.get("response", "")))
-        return parse_correction(data, ctx.allowed_keys)
+        return data
 
 
 class GeminiAuto(VisionAgentProvider):
@@ -209,6 +212,9 @@ class GeminiAuto(VisionAgentProvider):
 
     def compare(self, anchor_jpeg, current_jpeg, ctx, cancel, timeout) -> Correction:
         return self._pick().compare(anchor_jpeg, current_jpeg, ctx, cancel, timeout)
+
+    def ask_images(self, prompt, reference, current, schema, cancel, timeout) -> dict:
+        return self._pick().ask_images(prompt, reference, current, schema, cancel, timeout)
 
     def warm(self) -> None:
         self._pick().warm()

@@ -118,6 +118,8 @@ def locate(x: float, y: float, monitors: list[dict]) -> int:
 
 
 def encode_point(x: float, y: float, monitors: list[dict]) -> dict:
+    if not monitors:
+        return {"x": round(x), "y": round(y), "m": 0, "rx": 0.5, "ry": 0.5}
     i = locate(x, y, monitors)
     m = monitors[i]
     rx = (x - m["x"]) / max(m["width"], 1)

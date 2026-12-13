@@ -119,6 +119,10 @@ class VisionAgentProvider(ABC):
                 cancel: threading.Event, timeout: float) -> Correction:
         """Compara las capturas y propone correcciones. Lanza ProviderError o Cancelled."""
 
+    def ask_images(self, prompt, reference, current, schema, cancel, timeout) -> dict:
+        """Consulta visual con el esquema de respuesta indicado por el motor de reproducción."""
+        raise ProviderError(f"{self.label} no admite esta consulta visual.")
+
 
 # -- formato de la respuesta -----------------------------------------------------
 

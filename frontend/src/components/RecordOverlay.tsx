@@ -61,6 +61,8 @@ export function RecordOverlay({
               </p>
               {rec?.mode === "game" ? (
                 <p className="rec-scope">Modo juegos: se guarda cuánto mantienes cada tecla y el movimiento de la cámara.</p>
+              ) : rec?.mode === "cursor" ? (
+                <p className="rec-scope">Juegos con cursor. Mantén el botón derecho para grabar un giro de cámara.</p>
               ) : (
                 rec?.monitor != null && <p className="rec-scope">Solo se graba la pantalla {rec.monitor + 1}.</p>
               )}

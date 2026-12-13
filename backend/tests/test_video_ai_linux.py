@@ -167,6 +167,18 @@ def test_realigner_corrects_then_confirms():
     assert progress[-1]["realign"]["state"] == "aligned"
 
 
+def test_realigner_does_not_recheck_camera_after_ai_confirms(monkeypatch):
+    provider = ScriptedProvider([Correction(True, 0.95, "misma vista", [])])
+    out = RecordingOutput()
+    realigner = _realigner(provider, out)
+    checks = []
+    realigner.servo = object()
+    monkeypatch.setattr(realigner, "_camera", lambda: checks.append("camera"))
+
+    assert realigner.run().status == "aligned"
+    assert checks == ["camera"]
+
+
 def test_realigner_low_confidence_is_not_a_match_and_gives_up():
     provider = ScriptedProvider([Correction(True, 0.3, "no estoy seguro", []),])
     res = _realigner(provider).run()

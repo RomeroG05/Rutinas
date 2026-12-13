@@ -117,13 +117,13 @@ class AppSettings(models.Model):
     stop_record_key = models.CharField(max_length=40, default="f9")
     abort_play_key = models.CharField(max_length=40, default="f10")
     record_monitor = models.PositiveSmallIntegerField(null=True, blank=True)  # None = todas
-    record_mode = models.CharField(max_length=10, default="normal")  # normal | game
+    record_mode = models.CharField(max_length=10, default="normal")  # normal | game | cursor
     countdown = models.PositiveSmallIntegerField(default=3)
     sounds = models.BooleanField(default=True)
     # Vídeo de la grabación para la vista previa: off | low | medium | high
     video_quality = models.CharField(max_length=10, default="medium")
     # Retorno automático con IA
-    ai_provider = models.CharField(max_length=10, default="claude")  # motor por defecto: claude | gemini
+    ai_provider = models.CharField(max_length=10, default="claude")  # motor por defecto: claude | gemini | codex
     claude_model = models.CharField(max_length=60, blank=True, default="")  # "" = el de Claude Code
     gemini_model = models.CharField(max_length=60, default="gemini-2.5-flash")  # con clave de API
     gemini_app_model = models.CharField(max_length=60, blank=True, default="")  # en Antigravity; "" = el más rápido

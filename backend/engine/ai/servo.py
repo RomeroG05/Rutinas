@@ -170,8 +170,6 @@ class Realigner:
                 history.append({"attempt": attempt, "reason": corr.reason, "matched": corr.matched,
                                 "confidence": corr.confidence, "actions": corr.actions})
                 if corr.matched and corr.confidence >= MATCH_CONFIDENCE:
-                    if self.servo is not None:  # remate fino de la cámara, en local
-                        self._camera()
                     return self._done(t0, attempt, history)
                 if not corr.actions:
                     return RealignResult("gave_up", attempt, corr.reason or "La IA no supo cómo volver.", history)

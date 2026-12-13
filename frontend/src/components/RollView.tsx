@@ -252,6 +252,9 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
   };
 
   const currentIndex = playing?.play?.phase === "step" ? (playing.play.step_index ?? -1) : -1;
+  const hasLook = steps.some((s) => s.type === "look");
+  const hasCursor = steps.some((s) => (s.type === "move" && s.timed) ||
+    ((s.type === "mouse_down" || s.type === "mouse_up" || s.type === "wheel") && s.pos));
   const monitors = system?.monitors ?? [];
   const sameLayout =
     monitors.length === routine.screens.length &&
@@ -393,7 +396,11 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
             monitors={monitors}
             perIteration={total}
             abortKey={system?.settings.labels.abort_play_key ?? "F10"}
-            isGame={steps.some((s) => s.type === "key_down" || s.type === "look")}
+            isGame={hasCursor || hasLook || steps.some((s) => s.type === "key_down")}
+            hasCamera={hasLook && !hasCursor}
+            hasCursorSamples={hasLook && !hasCursor && !!routine.media?.video}
+            hasClickVideo={!!routine.media?.video && (hasCursor || !!shown.cursor_recovery ||
+              steps.some((s) => s.type === "click" && s.rt !== undefined))}
             hasAnchor={!!routine.media?.anchor}
             anchorUrl={routine.media?.anchor ? api.anchorUrl(id) : null}
           />

@@ -119,7 +119,9 @@ def app_settings(request):
             raise ValidationError("Calidad de vídeo no válida.")
         obj.video_quality = quality
         provider = data.get("ai_provider", obj.ai_provider)
-        if provider not in ("claude", "gemini"):
+        from engine.ai import PROVIDERS
+
+        if provider not in PROVIDERS:
             raise ValidationError("Motor de IA no válido.")
         obj.ai_provider = provider
         for field in ("claude_model", "gemini_model", "gemini_app_model"):
@@ -312,12 +314,12 @@ KEY_NAMES = {"gemini": "gemini_api_key", "anthropic": "anthropic_api_key"}
 
 
 def _providers():
-    from engine.ai import make_provider
+    from engine.ai import PROVIDERS, make_provider
 
     s = AppSettings.load()
     return [make_provider(pid, claude_model=s.claude_model, gemini_model=s.gemini_model,
                           gemini_app_model=s.gemini_app_model, secrets=secret_store())
-            for pid in ("claude", "gemini")]
+            for pid in PROVIDERS]
 
 
 @api
@@ -374,12 +376,13 @@ def ai_test(request):
 @api
 @require_http_methods(["POST"])
 def ai_connect(request):
+    from engine.ai import PROVIDERS
     """«Conectar»: abre el inicio de sesión de la aplicación (Claude Code o Antigravity)
     en una ventana visible. La sesión la gestiona la aplicación; Rutinas no la ve."""
     from engine.ai.connect import connect
 
     pid = _body(request).get("provider")
-    if pid not in ("claude", "gemini"):
+    if pid not in PROVIDERS:
         raise ValidationError("Motor de IA no válido.")
     return JsonResponse(connect(pid))
 
@@ -395,7 +398,9 @@ def record_start(request):
         monitor = None if monitor in (None, "", "all") else int(monitor)
     except (TypeError, ValueError):
         raise ValidationError("Monitor no válido.")
-    mode = "game" if data.get("mode") == "game" else "normal"
+    mode = data.get("mode")
+    if mode not in ("game", "cursor"):
+        mode = "normal"
     runtime.start_recording(str(data.get("name", "")), data.get("countdown"), monitor, mode)
     s = AppSettings.load()
     if (s.record_monitor, s.record_mode) != (monitor, mode):  # el atajo usará la misma elección

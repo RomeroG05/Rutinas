@@ -8,6 +8,7 @@ import threading
 import time
 from typing import Callable
 
+from .gameinput import MOUSE_BUTTONS
 from .hotkeys import ComboTracker, Hotkey
 from .keys import key_id, key_to_dict
 
@@ -37,7 +38,7 @@ class Recorder:
 
     def __init__(self, stop_key: Hotkey, on_stop_hotkey: Callable[[], None],
                  area: tuple[int, int, int, int] | None = None, ignore: list[Hotkey] | None = None,
-                 game: bool = False):
+                 game: bool = False, game_cursor: bool = False):
         self.stop_key = stop_key
         self.on_stop_hotkey = on_stop_hotkey
         self.area = area
@@ -55,10 +56,11 @@ class Recorder:
         self._combo = ComboTracker()
         self.ignore = ignore or []  # otros atajos de la app: no se graban
         # Modo juego: movimiento relativo del ratón (cámara) en lugar de posiciones.
-        self.game = game
+        self.game = game or game_cursor
+        self.game_cursor = game_cursor
         self._raw = None
         self._last_abs: tuple[int, int] | None = None
-        if game:
+        if self.game:
             self.area = None  # la cámara no depende de la pantalla
         # Estado en vivo para el vídeo: cursor y lo que hay pulsado en cada instante.
         self.cursor: tuple[int, int] = (0, 0)
@@ -77,11 +79,10 @@ class Recorder:
         return time.perf_counter() - self._t0 if self._t0 else 0.0
 
     def _add(self, ev: dict):
-        if self._stopping:
-            return
-        ev["t"] = round(time.perf_counter() - self._t0, 4)
         with self._lock:
-            self.events.append(ev)
+            if not self._stopping:
+                ev["t"] = round(time.perf_counter() - self._t0, 4)
+                self.events.append(ev)
 
     def _inside(self, x, y) -> bool:
         if self.area is None:
@@ -90,20 +91,29 @@ class Recorder:
         return ax <= x < ax + aw and ay <= y < ay + ah
 
     # -- callbacks --------------------------------------------------------
+    @property
+    def _looking(self) -> bool:
+        return self.game and (not self.game_cursor or "right" in self._held_buttons)
+
     def _on_raw(self, dx: int, dy: int):
-        self._add({"k": "rel", "dx": int(dx), "dy": int(dy)})
+        if self._looking:
+            self._add({"k": "rel", "dx": int(dx), "dy": int(dy)})
 
     def _on_move(self, x, y, *args):
         if _injected(args):
             return
         self.cursor = (int(x), int(y))
-        if self.game:
+        if self._looking:
             if self._raw is None:  # sin Raw Input: relativo a partir de las posiciones
                 if self._last_abs is not None:
                     dx, dy = int(x) - self._last_abs[0], int(y) - self._last_abs[1]
                     if dx or dy:
                         self._on_raw(dx, dy)
                 self._last_abs = (int(x), int(y))
+            return
+        if self.game_cursor:
+            self._last_abs = self.cursor
+            self._add({"k": "move", "x": int(x), "y": int(y)})
             return
         if not self._inside(x, y):
             return
@@ -117,10 +127,14 @@ class Recorder:
     def _on_click(self, x, y, button, pressed, *args):
         if _injected(args):
             return
-        name = getattr(button, "name", "left")
-        if name not in ("left", "right", "middle"):
+        name = getattr(button, "name", None)
+        name = {"button8": "x1", "button9": "x2"}.get(name, name)
+        if name not in MOUSE_BUTTONS:
             return
         self.cursor = (int(x), int(y))
+        if self.game_cursor:
+            self._last_abs = self.cursor
+        position = self.game_cursor and not self._looking
         if pressed:
             self._held_buttons[name] = None
         else:
@@ -134,12 +148,18 @@ class Recorder:
         elif name in self._skipped_buttons:
             self._skipped_buttons.discard(name)
             return
-        self._add({"k": "down" if pressed else "up", "x": int(x), "y": int(y), "b": name})
+        event = {"k": "down" if pressed else "up", "x": int(x), "y": int(y), "b": name}
+        if position:
+            event["cursor"] = True
+        self._add(event)
 
     def _on_scroll(self, x, y, dx, dy, *args):
         if _injected(args) or not self._inside(x, y):
             return
-        self._add({"k": "scroll", "x": int(x), "y": int(y), "dx": int(dx), "dy": int(dy)})
+        event = {"k": "scroll", "x": int(x), "y": int(y), "dx": int(dx), "dy": int(dy)}
+        if self.game_cursor and not self._looking:
+            event["cursor"] = True
+        self._add(event)
 
     def _on_press(self, key, *args):
         if _injected(args):

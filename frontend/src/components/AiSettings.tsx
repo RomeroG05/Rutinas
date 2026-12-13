@@ -126,12 +126,12 @@ function ProviderCard({
   onConnect: () => void;
   onCancelWait: () => void;
   onRefresh: () => void;
-  modelControl: ReactNode;
-  advanced: ReactNode;
+  modelControl?: ReactNode;
+  advanced?: ReactNode;
 }) {
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const app = p?.app ?? (pid === "claude" ? "Claude Code" : "Antigravity");
+  const app = p?.app ?? { claude: "Claude Code", gemini: "Antigravity", codex: "Codex CLI" }[pid];
 
   const test = async () => {
     setTesting(true);
@@ -328,26 +328,20 @@ export function AiSettings({
         ))}
         {value && !options.some((m) => m.id === value) && <option value={value}>{value}</option>}
       </select>
-      <span className="hint">
-        La IA solo se usa si el personaje está en otro sitio: la cámara se alinea sola en tu PC, sin IA.
-      </span>
     </div>
   );
 
   return (
     <section className="panel" aria-labelledby={`${id}t`}>
       <div className="panel-head">
-        <h2 id={`${id}t`}>Volver al inicio con IA</h2>
+        <h2 id={`${id}t`}>Asistencia con IA</h2>
         <button className="icon-btn" onClick={refresh} disabled={checking} aria-label="Volver a comprobar" title="Volver a comprobar">
           <RefreshCw size={16} className={checking ? "spin" : undefined} />
         </button>
       </div>
       <div className="panel-body">
         <p className="hint">
-          Opcional, para rutinas de juegos. Antes de repetir, Rutinas compara la pantalla con cómo empezó la grabación.
-          La cámara se alinea en tu PC en menos de un segundo; solo si el personaje está en otro sitio se pregunta a la
-          IA, que se conecta con tu cuenta a través de su aplicación, sin claves. A la IA solo se envían dos capturas
-          del monitor del juego.
+          Usa capturas de la grabación y de la pantalla actual para localizar un control o volver al punto de inicio.
         </p>
 
         <ProviderCard
@@ -421,6 +415,17 @@ export function AiSettings({
               </>
             )
           }
+        />
+
+        <ProviderCard
+          pid="codex"
+          title="Codex"
+          p={provider("codex")}
+          checking={checking}
+          waiting={waiting === "codex"}
+          onConnect={() => connect("codex")}
+          onCancelWait={() => setWaiting(null)}
+          onRefresh={refresh}
         />
 
         <div className="ai-limits">

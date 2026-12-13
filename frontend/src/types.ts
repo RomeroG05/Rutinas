@@ -1,14 +1,15 @@
 export type Pos = { x: number; y: number; m: number; rx: number; ry: number };
 export type KeyDef = { name?: string; char?: string; vk?: number; dead?: boolean };
 export type PathPoint = { p: Pos; dt: number };
-export type Button = "left" | "right" | "middle";
+export type Button = "left" | "right" | "middle" | "x1" | "x2";
+export type RecordMode = "normal" | "game" | "cursor";
 
 /** rt: segundo de la grabación en que ocurrió el paso (sincroniza con el vídeo). */
 type Base = { id: string; delay: number; note?: string; rt?: number };
 
 export type Step = Base &
   (
-    | { type: "move"; path: PathPoint[] }
+    | { type: "move"; path: PathPoint[]; timed?: true }
     | { type: "click"; button: Button; pos: Pos; count: number; hold: number }
     | { type: "drag"; button: Button; path: PathPoint[] }
     | { type: "scroll"; pos: Pos; dx: number; dy: number }
@@ -21,9 +22,9 @@ export type Step = Base &
     // Modo juego: pulsaciones con su duración exacta y cámara en relativo
     | { type: "key_down"; key: KeyDef }
     | { type: "key_up"; key: KeyDef }
-    | { type: "mouse_down"; button: Button }
-    | { type: "mouse_up"; button: Button }
-    | { type: "wheel"; dx: number; dy: number }
+    | { type: "mouse_down"; button: Button; pos?: Pos }
+    | { type: "mouse_up"; button: Button; pos?: Pos }
+    | { type: "wheel"; dx: number; dy: number; pos?: Pos }
     | { type: "look"; path: { dx: number; dy: number; dt: number }[] }
   );
 
@@ -48,13 +49,16 @@ export type PlayOptions = {
   coords: "auto" | "smart" | "proportional" | "absolute";
   moves: boolean;
   pause_between: number;
+  start_delay: number;
   cam_reset: boolean; // juegos: cámara como al empezar antes de cada vuelta (local, sin IA)
+  cursor_recovery: boolean;
   ai_return: boolean; // volver al mismo sitio con IA antes de repetir
+  ai_clicks: boolean;
   ai_each: boolean; // antes de cada vuelta (si no, solo antes de la primera)
   ai_provider: AiProviderId;
 };
 
-export type AiProviderId = "claude" | "gemini";
+export type AiProviderId = "claude" | "gemini" | "codex";
 
 export type RoutineMedia = { video: boolean; frames: number; duration: number; bytes: number; anchor: boolean };
 
@@ -143,7 +147,7 @@ export type AppSettings = {
   countdown: number;
   sounds: boolean;
   record_monitor: number | null;
-  record_mode: "normal" | "game";
+  record_mode: RecordMode;
   video_quality: "off" | "low" | "medium" | "high";
   ai_provider: AiProviderId;
   claude_model: string;
@@ -182,7 +186,7 @@ export type EngineStatus = {
   mode: "record" | "play" | null;
   countdown: number;
   last_result: EngineResult | null;
-  record?: { name: string; events: number; elapsed: number; monitor: number | null; mode: "normal" | "game"; video?: boolean };
+  record?: { name: string; events: number; elapsed: number; monitor: number | null; mode: RecordMode; video?: boolean };
   play?: {
     routine_id: number;
     routine_name: string;
@@ -194,7 +198,7 @@ export type EngineStatus = {
     step_total?: number;
     step_offset?: number;
     step_started?: number;
-    phase?: "step" | "pause" | "realign";
+    phase?: "step" | "pause" | "realign" | "click_check";
     realign?: {
       attempt: number;
       max: number;

@@ -1,10 +1,8 @@
 import { Circle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { AppSettings, Monitor } from "../types";
+import type { AppSettings, Monitor, RecordMode } from "../types";
 
 const MONITOR_KEY = "rutinas.recordMonitor";
-const MODE_KEY = "rutinas.recordMode";
-type Mode = "normal" | "game";
 
 function savedMonitor(count: number): number | null {
   const v = localStorage.getItem(MONITOR_KEY);
@@ -22,15 +20,15 @@ export function RecordDialog({
 }: {
   open: boolean;
   defaultName: string;
-  settings: Pick<AppSettings, "labels" | "countdown" | "sounds">;
+  settings: Pick<AppSettings, "labels" | "countdown" | "sounds" | "record_mode">;
   monitors: Monitor[];
   onCancel: () => void;
-  onStart: (name: string, monitor: number | null, mode: Mode) => Promise<void>;
+  onStart: (name: string, monitor: number | null, mode: RecordMode) => Promise<void>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(defaultName);
   const [monitor, setMonitor] = useState<number | null>(null);
-  const [mode, setMode] = useState<Mode>("normal");
+  const [mode, setMode] = useState<RecordMode>("normal");
   const multi = monitors.length > 1;
   const [starting, setStarting] = useState(false);
 
@@ -40,13 +38,13 @@ export function RecordDialog({
     if (open && !d.open) {
       setName(defaultName);
       setMonitor(savedMonitor(monitors.length));
-      setMode(localStorage.getItem(MODE_KEY) === "game" ? "game" : "normal");
+      setMode(settings.record_mode);
       setStarting(false);
       d.showModal();
     } else if (!open && d.open) {
       d.close();
     }
-  }, [open, defaultName, monitors.length]);
+  }, [open, defaultName, monitors.length, settings.record_mode]);
 
   const pick = (m: number | null) => {
     setMonitor(m);
@@ -89,17 +87,15 @@ export function RecordDialog({
               {(
                 [
                   ["normal", "Programas y webs"],
-                  ["game", "Juegos (tiempo exacto)"],
+                  ["cursor", "Juegos con cursor"],
+                  ["game", "Juegos con cursor bloqueado"],
                 ] as const
               ).map(([v, l]) => (
                 <button
                   key={v}
                   type="button"
                   aria-pressed={mode === v}
-                  onClick={() => {
-                    setMode(v);
-                    localStorage.setItem(MODE_KEY, v);
-                  }}
+                  onClick={() => setMode(v)}
                 >
                   {l}
                 </button>
@@ -108,7 +104,9 @@ export function RecordDialog({
             <span className="hint">
               {mode === "normal"
                 ? "Convierte lo que haces en pasos fáciles de editar: clics, textos y atajos, adaptados a tus pantallas."
-                : "Guarda cuánto mantienes cada tecla y botón y el movimiento de la cámara con el ratón, al milisegundo, y lo repite igual. Para juegos y programas que se manejan manteniendo teclas."}
+                : mode === "cursor"
+                  ? "Guarda la posición de cada clic y la duración de las pulsaciones. Mantén el botón derecho para grabar un giro de cámara."
+                  : "Para juegos con cursor bloqueado. Graba los giros de cámara y la duración de cada pulsación."}
             </span>
           </div>
           {multi && mode === "normal" && (

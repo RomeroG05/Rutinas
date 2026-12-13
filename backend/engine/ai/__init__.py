@@ -9,11 +9,12 @@ from .base import (AlignContext, Cancelled, Correction, ProviderError, ProviderS
                    parse_correction)
 from .antigravity import AntigravityProvider, GeminiAuto
 from .claude_code import ClaudeCodeProvider
+from .codex import CodexProvider
 from .gemini import DEFAULT_MODEL as GEMINI_DEFAULT_MODEL
 from .gemini import GeminiProvider
 
-PROVIDERS = ("claude", "gemini")
-LABELS = {"claude": "Claude Code", "gemini": "Gemini"}
+PROVIDERS = ("claude", "gemini", "codex")
+LABELS = {"claude": "Claude Code", "gemini": "Gemini", "codex": "Codex"}
 
 
 def make_provider(provider_id: str, *, claude_model: str = "", gemini_model: str = "", gemini_app_model: str = "",
@@ -29,6 +30,8 @@ def make_provider(provider_id: str, *, claude_model: str = "", gemini_model: str
         return GeminiAuto(AntigravityProvider(gemini_app_model), api)
     if provider_id == "claude":
         return ClaudeCodeProvider(claude_model, secrets.get("anthropic_api_key") if secrets else None)
+    if provider_id == "codex":
+        return CodexProvider()
     raise ProviderError(f"Motor de IA desconocido: {provider_id!r}")
 
 

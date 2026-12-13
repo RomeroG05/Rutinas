@@ -21,6 +21,7 @@ from typing import Callable
 from .platform_utils import IS_LINUX, IS_WINDOWS
 
 log = logging.getLogger("engine")
+MOUSE_BUTTONS = ("left", "right", "middle", "x1", "x2")
 
 
 # ---------------------------------------------------------------------------
@@ -81,11 +82,20 @@ if IS_WINDOWS:
 
     INPUT_MOUSE, INPUT_KEYBOARD = 0, 1
     MOUSEEVENTF_MOVE = 0x0001
+    MOUSEEVENTF_MOVE_NOCOALESCE = 0x2000
+    MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_ABSOLUTE = 0x4000, 0x8000
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
+    WIN_MOUSE_BUTTONS = {
+        "left": (0x0002, 0x0004, 0), "right": (0x0008, 0x0010, 0), "middle": (0x0020, 0x0040, 0),
+        "x1": (0x0080, 0x0100, 1), "x2": (0x0080, 0x0100, 2),
+    }
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE = 0x0001, 0x0002, 0x0008
     MAPVK_VK_TO_VSC_EX = 4
 
     user32.SendInput.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
     user32.SendInput.restype = wintypes.UINT
+    user32.GetSystemMetrics.argtypes = (ctypes.c_int,)
+    user32.GetSystemMetrics.restype = ctypes.c_int
     user32.MapVirtualKeyW.argtypes = (wintypes.UINT, wintypes.UINT)
     user32.MapVirtualKeyW.restype = wintypes.UINT
     user32.VkKeyScanW.argtypes = (wintypes.WCHAR,)
@@ -135,7 +145,30 @@ if IS_WINDOWS:
 
     def _send(*inputs) -> None:
         arr = (INPUT * len(inputs))(*inputs)
-        user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT))
+        ctypes.set_last_error(0)
+        sent = user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT))
+        if sent != len(inputs):
+            code = ctypes.get_last_error()
+            raise OSError(f"Windows solo aceptó {sent} de {len(inputs)} eventos de entrada (SendInput, código {code}).")
+
+    def _mouse_input(dx: int, dy: int, flags: int, data: int = 0) -> INPUT:
+        return INPUT(type=INPUT_MOUSE, u=_INPUTUNION(mi=MOUSEINPUT(dx, dy, data, flags, 0, 0)))
+
+    def _absolute_move(x: int, y: int) -> INPUT:
+        left = user32.GetSystemMetrics(SM_XVIRTUALSCREEN)
+        top = user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
+        width = user32.GetSystemMetrics(SM_CXVIRTUALSCREEN)
+        height = user32.GetSystemMetrics(SM_CYVIRTUALSCREEN)
+        if width <= 0 or height <= 0:
+            raise OSError("Windows no devolvió las dimensiones del escritorio para colocar el cursor.")
+        flags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK | MOUSEEVENTF_MOVE_NOCOALESCE
+        return _mouse_input(_absolute_axis(x - left, width), _absolute_axis(y - top, height), flags)
+
+
+def _absolute_axis(offset: int, length: int) -> int:
+    # Se usa el centro del píxel para evitar que el redondeo caiga en el anterior.
+    pixel = max(0, min(offset, length - 1))
+    return ((2 * pixel + 1) * 65536) // (2 * length)
 
 
 # ---------------------------------------------------------------------------
@@ -239,6 +272,15 @@ def _vk_for(kd: dict) -> int | None:
     return None
 
 
+def mouse_button(buttons, name):
+    button = getattr(buttons, name or "left", None)
+    if button is None and name in ("x1", "x2"):
+        button = getattr(buttons, {"x1": "button8", "x2": "button9"}[name], None)
+        if button is None:
+            raise ValueError(f"Este sistema no puede reproducir el botón lateral {name.upper()}.")
+    return button if button is not None else buttons.left
+
+
 class GameOutput:
     """Envía pulsaciones y movimientos relativos como los produce el hardware.
 
@@ -291,13 +333,23 @@ class GameOutput:
         if self.kb is not None and fallback_key is not None:
             (self.kb.press if down else self.kb.release)(fallback_key)
 
-    def button(self, name: str, down: bool) -> None:
+    def button(self, name: str, down: bool, position: tuple[int, int] | None = None) -> None:
+        if IS_WINDOWS:
+            press, release, data = WIN_MOUSE_BUTTONS.get(name, WIN_MOUSE_BUTTONS["left"])
+            event = _mouse_input(0, 0, press if down else release, data)
+            if position is None:
+                _send(event)
+            else:
+                _send(_absolute_move(*position), event)
+            return
+        if position is not None:
+            self.move_absolute(*position)
         if self.linux is not None and self.linux.button(name, down):
             return
         if self.mouse is not None:
             from pynput.mouse import Button
 
-            btn = getattr(Button, name or "left", Button.left)
+            btn = mouse_button(Button, name)
             (self.mouse.press if down else self.mouse.release)(btn)
 
     def wheel(self, dx: int, dy: int) -> None:
@@ -307,11 +359,17 @@ class GameOutput:
             self.mouse.scroll(int(dx), int(dy))
 
     # -- ratón ---------------------------------------------------------------
+    def move_absolute(self, x: int, y: int) -> None:
+        if IS_WINDOWS:
+            _send(_absolute_move(x, y))
+        elif self.mouse is not None:
+            self.mouse.position = x, y
+
     def move_relative(self, dx: int, dy: int) -> None:
         if not dx and not dy:
             return
         if IS_WINDOWS:
-            _send(INPUT(type=INPUT_MOUSE, u=_INPUTUNION(mi=MOUSEINPUT(int(dx), int(dy), 0, MOUSEEVENTF_MOVE, 0, 0))))
+            _send(_mouse_input(int(dx), int(dy), MOUSEEVENTF_MOVE))
             return
         if self.linux is not None and self.linux.move_relative(dx, dy):
             return
