@@ -1,6 +1,7 @@
 from django.db import models
 
 from engine.compiler import routine_duration
+from engine.hotkeys import hotkey_label
 from engine.player import DEFAULT_OPTIONS
 
 
@@ -53,16 +54,28 @@ class Routine(models.Model):
 def _timeline(steps: list[dict]) -> list[list]:
     """Versión mínima de la línea de tiempo para la tarjeta: [carril, inicio, duración]."""
     from engine.compiler import step_duration
+    from engine.keys import key_id
 
-    lanes = {"move": 0, "click": 0, "drag": 0, "scroll": 0, "text": 1, "key": 1, "hotkey": 1,
-             "wait": 2, "open_url": 2, "launch": 2}
+    lanes = {"move": 0, "click": 0, "drag": 0, "scroll": 0, "look": 0, "wheel": 0,
+             "mouse_down": 0, "mouse_up": 0, "text": 1, "key": 1, "hotkey": 1,
+             "key_down": 1, "key_up": 1, "wait": 2, "open_url": 2, "launch": 2}
     out, t = [], 0.0
+    held: dict[str, list] = {}  # tecla o botón mantenido -> su barra
     for s in steps[:400]:
         full = step_duration(s)
         delay = float(s.get("delay", 0))
         start = t + delay
-        out.append([lanes.get(s.get("type"), 2), round(start, 2), round(max(full - delay, 0.05), 2)])
         t += full
+        kind = s.get("type")
+        hold_id = key_id(s.get("key")) if kind in ("key_down", "key_up") else f"b:{s.get('button')}"
+        if kind in ("key_up", "mouse_up") and hold_id in held:
+            bar = held.pop(hold_id)
+            bar[2] = round(max(start - bar[1], 0.05), 2)  # la barra dura lo que estuvo pulsada
+            continue
+        bar = [lanes.get(kind, 2), round(start, 2), round(max(full - delay, 0.05), 2)]
+        if kind in ("key_down", "mouse_down"):
+            held[hold_id] = bar
+        out.append(bar)
     return out
 
 
@@ -94,12 +107,14 @@ class RunLog(models.Model):
         }
 
 
-HOTKEY_CHOICES = ["f6", "f7", "f8", "f9", "f10", "f11", "f12", "pause", "scroll_lock"]
 
 
 class AppSettings(models.Model):
-    stop_record_key = models.CharField(max_length=20, default="f9")
-    abort_play_key = models.CharField(max_length=20, default="f10")
+    start_record_key = models.CharField(max_length=40, default="f8", blank=True)  # "" = sin atajo
+    stop_record_key = models.CharField(max_length=40, default="f9")
+    abort_play_key = models.CharField(max_length=40, default="f10")
+    record_monitor = models.PositiveSmallIntegerField(null=True, blank=True)  # None = todas
+    record_mode = models.CharField(max_length=10, default="normal")  # normal | game
     countdown = models.PositiveSmallIntegerField(default=3)
     sounds = models.BooleanField(default=True)
 
@@ -110,9 +125,16 @@ class AppSettings(models.Model):
 
     def as_dict(self) -> dict:
         return {
+            "start_record_key": self.start_record_key,
             "stop_record_key": self.stop_record_key,
             "abort_play_key": self.abort_play_key,
             "countdown": self.countdown,
             "sounds": self.sounds,
-            "hotkey_choices": HOTKEY_CHOICES,
+            "record_monitor": self.record_monitor,
+            "record_mode": self.record_mode,
+            "labels": {
+                "start_record_key": hotkey_label(self.start_record_key) if self.start_record_key else "",
+                "stop_record_key": hotkey_label(self.stop_record_key),
+                "abort_play_key": hotkey_label(self.abort_play_key),
+            },
         }

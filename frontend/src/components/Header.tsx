@@ -28,7 +28,9 @@ export function Header({
   onRecord,
   recordHint,
   onQuit,
+  startKey,
 }: {
+  startKey: string;
   route: Route;
   canRecord: boolean;
   onRecord: () => void;
@@ -50,9 +52,16 @@ export function Header({
         ))}
       </nav>
       <div className="spacer" />
-      <button className="btn btn-rust" onClick={onRecord} disabled={!canRecord} title={recordHint || undefined}>
+      <button
+        className="btn btn-rust"
+        onClick={onRecord}
+        disabled={!canRecord}
+        title={recordHint || (startKey ? `También con ${startKey} desde cualquier programa` : undefined)}
+        aria-keyshortcuts={startKey ? startKey.replaceAll(" ", "").replace("Mayús", "Shift") : undefined}
+      >
         <Circle size={14} fill="currentColor" aria-hidden="true" />
         <span className="rec-long">Grabar nueva rutina</span>
+        {startKey && <kbd className="btn-kbd rec-long">{startKey}</kbd>}
         <span className="rec-short">Grabar</span>
       </button>
       <QuitButton onQuit={onQuit} />

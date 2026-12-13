@@ -17,6 +17,13 @@ export type Step = Base &
     | { type: "wait"; seconds: number }
     | { type: "open_url"; url: string }
     | { type: "launch"; command: string }
+    // Modo juego: pulsaciones con su duración exacta y cámara en relativo
+    | { type: "key_down"; key: KeyDef }
+    | { type: "key_up"; key: KeyDef }
+    | { type: "mouse_down"; button: Button }
+    | { type: "mouse_up"; button: Button }
+    | { type: "wheel"; dx: number; dy: number }
+    | { type: "look"; path: { dx: number; dy: number; dt: number }[] }
   );
 
 export type StepType = Step["type"];
@@ -63,11 +70,14 @@ export type Routine = RoutineSummary & { steps: Step[]; screens: Monitor[] };
 export type Warning = { level: "error" | "warning"; code: string; title: string; text: string };
 
 export type AppSettings = {
+  start_record_key: string; // "" = sin atajo
   stop_record_key: string;
   abort_play_key: string;
   countdown: number;
   sounds: boolean;
-  hotkey_choices: string[];
+  record_monitor: number | null;
+  record_mode: "normal" | "game";
+  labels: { start_record_key: string; stop_record_key: string; abort_play_key: string };
 };
 
 export type SystemInfo = {
@@ -97,7 +107,7 @@ export type EngineStatus = {
   mode: "record" | "play" | null;
   countdown: number;
   last_result: EngineResult | null;
-  record?: { name: string; events: number; elapsed: number; monitor: number | null };
+  record?: { name: string; events: number; elapsed: number; monitor: number | null; mode: "normal" | "game" };
   play?: {
     routine_id: number;
     routine_name: string;

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { api } from "../api";
-import { keyLabel } from "../steps";
+import { HotkeyField } from "./HotkeyField";
 import type { AppSettings, SystemInfo } from "../types";
 
 export function SettingsPage({
@@ -25,42 +25,18 @@ export function SettingsPage({
   const save = async (patch: Partial<AppSettings>) => {
     const next = { ...form, ...patch };
     setForm(next);
-    if (next.stop_record_key === next.abort_play_key) {
-      toast("Elige teclas distintas para terminar la grabación y para detener la reproducción.", "error");
-      return;
-    }
     setSaving(true);
     try {
       setForm(await api.saveSettings(next));
       onSaved();
       toast("Ajustes guardados.", "ok");
     } catch (e) {
+      setForm(form);
       toast((e as Error).message, "error");
     } finally {
       setSaving(false);
     }
   };
-
-  const keySelect = (field: "stop_record_key" | "abort_play_key", label: string, hint: string) => (
-    <div className="field">
-      <label htmlFor={`${id}${field}`}>{label}</label>
-      <select
-        id={`${id}${field}`}
-        className="select"
-        style={{ maxWidth: 240 }}
-        value={form[field]}
-        disabled={saving}
-        onChange={(e) => save({ [field]: e.target.value })}
-      >
-        {form.hotkey_choices.map((k) => (
-          <option key={k} value={k}>
-            {keyLabel({ name: k })}
-          </option>
-        ))}
-      </select>
-      <span className="hint">{hint}</span>
-    </div>
-  );
 
   const session =
     system.os === "linux" ? (system.display_server === "x11" ? "Xorg (compatible)" : system.display_server === "wayland" ? "Wayland (no compatible)" : "sin pantalla") : "Escritorio de Windows";
@@ -77,8 +53,32 @@ export function SettingsPage({
             <h2>Teclas de control</h2>
           </div>
           <div className="panel-body">
-            {keySelect("stop_record_key", "Terminar la grabación", "No se graba: puedes pulsarla sin que aparezca en la rutina.")}
-            {keySelect("abort_play_key", "Detener la reproducción", "Para la rutina al instante, también en repeticiones sin fin.")}
+            <p className="hint">
+              Pulsa «Cambiar» y después la tecla o la combinación que quieras, por ejemplo <kbd>F8</kbd> o{" "}
+              <kbd>Ctrl + Mayús + R</kbd>. Funcionan desde cualquier programa.
+            </p>
+            <HotkeyField
+              label="Empezar a grabar"
+              value={form.start_record_key}
+              optional
+              disabled={saving}
+              onSave={(v) => save({ start_record_key: v })}
+              hint="Empieza una grabación nueva sin abrir Rutinas, tras la cuenta atrás. Usa la pantalla elegida la última vez."
+            />
+            <HotkeyField
+              label="Terminar la grabación"
+              value={form.stop_record_key}
+              disabled={saving}
+              onSave={(v) => save({ stop_record_key: v })}
+              hint="No se graba: puedes pulsarla sin que aparezca en la rutina. Puede ser la misma que la de empezar."
+            />
+            <HotkeyField
+              label="Detener la reproducción"
+              value={form.abort_play_key}
+              disabled={saving}
+              onSave={(v) => save({ abort_play_key: v })}
+              hint="Para la rutina al instante, también en repeticiones sin fin."
+            />
             <div className="field">
               <label htmlFor={`${id}cd`}>Cuenta atrás antes de empezar</label>
               <span className="inline-field">

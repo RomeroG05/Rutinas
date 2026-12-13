@@ -1,9 +1,10 @@
 import { Circle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { keyLabel } from "../steps";
 import type { AppSettings, Monitor } from "../types";
 
 const MONITOR_KEY = "rutinas.recordMonitor";
+const MODE_KEY = "rutinas.recordMode";
+type Mode = "normal" | "game";
 
 function savedMonitor(count: number): number | null {
   const v = localStorage.getItem(MONITOR_KEY);
@@ -21,14 +22,15 @@ export function RecordDialog({
 }: {
   open: boolean;
   defaultName: string;
-  settings: Pick<AppSettings, "stop_record_key" | "countdown" | "sounds">;
+  settings: Pick<AppSettings, "labels" | "countdown" | "sounds">;
   monitors: Monitor[];
   onCancel: () => void;
-  onStart: (name: string, monitor: number | null) => Promise<void>;
+  onStart: (name: string, monitor: number | null, mode: Mode) => Promise<void>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(defaultName);
   const [monitor, setMonitor] = useState<number | null>(null);
+  const [mode, setMode] = useState<Mode>("normal");
   const multi = monitors.length > 1;
   const [starting, setStarting] = useState(false);
 
@@ -38,6 +40,7 @@ export function RecordDialog({
     if (open && !d.open) {
       setName(defaultName);
       setMonitor(savedMonitor(monitors.length));
+      setMode(localStorage.getItem(MODE_KEY) === "game" ? "game" : "normal");
       setStarting(false);
       d.showModal();
     } else if (!open && d.open) {
@@ -50,7 +53,8 @@ export function RecordDialog({
     localStorage.setItem(MONITOR_KEY, m === null ? "all" : String(m));
   };
 
-  const stop = keyLabel({ name: settings.stop_record_key });
+  const stop = settings.labels.stop_record_key;
+  const start = settings.labels.start_record_key;
 
   return (
     <dialog ref={ref} className="sheet" onCancel={onCancel} aria-labelledby="rec-title">
@@ -59,7 +63,7 @@ export function RecordDialog({
         onSubmit={async (e) => {
           e.preventDefault();
           setStarting(true);
-          await onStart(name.trim() || defaultName, multi ? monitor : null);
+          await onStart(name.trim() || defaultName, multi && mode === "normal" ? monitor : null, mode);
           setStarting(false);
         }}
       >
@@ -77,7 +81,37 @@ export function RecordDialog({
               onFocus={(e) => e.currentTarget.select()}
             />
           </div>
-          {multi && (
+          <div className="field">
+            <span className="field-label" id="rec-mode">
+              Qué vas a grabar
+            </span>
+            <div className="segmented" role="group" aria-labelledby="rec-mode">
+              {(
+                [
+                  ["normal", "Programas y webs"],
+                  ["game", "Juegos (tiempo exacto)"],
+                ] as const
+              ).map(([v, l]) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={mode === v}
+                  onClick={() => {
+                    setMode(v);
+                    localStorage.setItem(MODE_KEY, v);
+                  }}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+            <span className="hint">
+              {mode === "normal"
+                ? "Convierte lo que haces en pasos fáciles de editar: clics, textos y atajos, adaptados a tus pantallas."
+                : "Guarda cuánto mantienes cada tecla y botón y el movimiento de la cámara con el ratón, al milisegundo, y lo repite igual. Para juegos y programas que se manejan manteniendo teclas."}
+            </span>
+          </div>
+          {multi && mode === "normal" && (
             <div className="field">
               <span className="field-label" id="rec-mon">
                 Grabar en
@@ -117,6 +151,11 @@ export function RecordDialog({
               </span>
             </div>
           </div>
+          {start && (
+            <p className="hint">
+              La próxima vez puedes empezar sin abrir esta ventana: pulsa <kbd>{start}</kbd> en cualquier programa.
+            </p>
+          )}
         </div>
         <div className="sheet-actions">
           <button type="button" className="btn btn-ghost" onClick={onCancel}>

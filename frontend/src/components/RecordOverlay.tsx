@@ -1,6 +1,5 @@
 import { Check, Trash2 } from "lucide-react";
 import { clock } from "../format";
-import { keyLabel } from "../steps";
 import type { EngineStatus } from "../types";
 
 /** Cada evento grabado perfora el rollo: una tira que crece mientras grabas. */
@@ -33,7 +32,7 @@ export function RecordOverlay({
   onStop: () => void;
   onCancel: () => void;
 }) {
-  const key = keyLabel({ name: stopKey });
+  const key = stopKey;
   const rec = status.record;
   const counting = status.state === "countdown";
   const saving = status.state === "saving";
@@ -60,8 +59,10 @@ export function RecordOverlay({
                 Haz tu rutina con normalidad; puedes minimizar esta ventana. Cuando termines pulsa <kbd>{key}</kbd> desde
                 cualquier programa.
               </p>
-              {rec?.monitor != null && (
-                <p className="rec-scope">Solo se graba la pantalla {rec.monitor + 1}.</p>
+              {rec?.mode === "game" ? (
+                <p className="rec-scope">Modo juegos: se guarda cuánto mantienes cada tecla y el movimiento de la cámara.</p>
+              ) : (
+                rec?.monitor != null && <p className="rec-scope">Solo se graba la pantalla {rec.monitor + 1}.</p>
               )}
             </>
           )}

@@ -73,6 +73,17 @@ def key_to_dict(key) -> dict | None:
     return None
 
 
+def key_id(kd: dict | None) -> str:
+    """Identidad estable de una tecla física (igual al pulsarla y al soltarla)."""
+    if not kd:
+        return ""
+    if kd.get("name"):
+        return "n:" + kd["name"]
+    if kd.get("char"):
+        return "c:" + kd["char"].lower()
+    return f"v:{kd.get('vk')}"
+
+
 def same_key(a: dict | None, b: dict | None) -> bool:
     if not a or not b:
         return False

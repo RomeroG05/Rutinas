@@ -2,6 +2,7 @@
 import wave
 
 from engine.player import Player, normalize_options
+from engine.hotkeys import parse_hotkey
 from engine.recorder import Recorder
 from engine.screens import PointMapper
 from engine import sounds
@@ -17,7 +18,7 @@ class Key:
 
 
 def _recorder(area):
-    rec = Recorder({"name": "f9"}, on_stop_hotkey=lambda: None, area=area)
+    rec = Recorder(parse_hotkey("f9"), on_stop_hotkey=lambda: None, area=area)
     rec._t0 = 1.0
     return rec
 

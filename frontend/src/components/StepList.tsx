@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { seconds } from "../format";
-import { STEP_META, makeStep, stepDetail, stepTitle, type InsertableType } from "../steps";
+import { STEP_META, holdDurations, isMotion, makeStep, stepDetail, stepTitle, type InsertableType } from "../steps";
 import type { Step } from "../types";
 import { AddStepMenu } from "./AddStepMenu";
 import { StepEditor } from "./StepEditor";
@@ -29,14 +29,15 @@ export function StepList({
 }) {
   const [showMoves, setShowMoves] = useState(false);
   const listRef = useRef<HTMLOListElement>(null);
-  const moveCount = steps.filter((s) => s.type === "move").length;
+  const moveCount = steps.filter(isMotion).length;
+  const holds = useMemo(() => holdDurations(steps), [steps]);
 
   // Al elegir un paso en el rollo o al reproducir, lo trae a la vista.
   const focusId = openStep ?? (currentIndex >= 0 ? steps[currentIndex]?.id : null);
   useEffect(() => {
     if (!focusId) return;
     const s = steps.find((x) => x.id === focusId);
-    if (openStep && s?.type === "move" && !showMoves) setShowMoves(true);
+    if (openStep && s && isMotion(s) && !showMoves) setShowMoves(true);
     listRef.current?.querySelector(`[data-id="${focusId}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [focusId, steps, showMoves]);
 
@@ -64,14 +65,14 @@ export function StepList({
   const rows: ReactNode[] = [];
   let hidden = 0;
   steps.forEach((s, i) => {
-    if (s.type === "move" && !showMoves && s.id !== openStep) {
+    if (isMotion(s) && !showMoves && s.id !== openStep) {
       hidden++;
       return;
     }
     if (hidden) {
       rows.push(
         <li key={`h${i}`} className="collapsed-moves" aria-hidden="true">
-          · {hidden === 1 ? "1 movimiento del ratón" : `${hidden} movimientos del ratón`}
+          · {hidden === 1 ? "1 movimiento del ratón o de la cámara" : `${hidden} movimientos del ratón o de la cámara`}
         </li>,
       );
       hidden = 0;
@@ -108,7 +109,11 @@ export function StepList({
           >
             <div className="step-title">{stepTitle(s)}</div>
             <div className="step-detail">
-              {stepDetail(s)}
+              {holds.has(s.id)
+                ? s.type === "key_down" || s.type === "mouse_down"
+                  ? `Mantenida ${seconds(holds.get(s.id)!, true)}`
+                  : `Tras ${seconds(holds.get(s.id)!, true)} pulsada`
+                : stepDetail(s)}
               {s.delay > 0.05 && <span className="step-delay"> · tras {seconds(s.delay, true)}</span>}
             </div>
           </button>

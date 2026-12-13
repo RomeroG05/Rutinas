@@ -61,13 +61,48 @@ Así se guarda todo en la carpeta `data/` del proyecto.
 ## Uso
 
 1. Pulsa **Grabar nueva rutina**, ponle un nombre y, si tienes varias pantallas, elige **en cuál grabar** (todas o solo una). Pulsa **Empezar a grabar**.
+   También puedes pulsar **F8** desde cualquier programa para empezar sin abrir Rutinas.
 2. Tienes 3 segundos para ir a la ventana donde empieza tu rutina. **Oirás un aviso** cuando empiece la grabación.
 3. Haz lo que quieras repetir con normalidad.
 4. Pulsa **F9** (desde cualquier programa) para terminar. Oirás otro aviso y la rutina se guarda sola.
 5. En la rutina, elige las **repeticiones** (1 vez, 2 veces, otra cantidad o sin fin), la velocidad y la pantalla, y pulsa **Reproducir**.
 6. Pulsa **F10** en cualquier momento para detener la reproducción.
 
-Las teclas F9/F10, la cuenta atrás y los avisos sonoros se pueden cambiar en **Ajustes**.
+### Atajos de teclado
+
+Funcionan desde cualquier programa, aunque Rutinas esté minimizada:
+
+| Acción | Por defecto |
+|---|---|
+| Empezar a grabar (sin abrir Rutinas) | **F8** |
+| Terminar la grabación | **F9** |
+| Detener la reproducción | **F10** |
+
+En **Ajustes → Teclas de control** pulsa **Cambiar** y luego la tecla o combinación que quieras, por ejemplo `F7` o `Ctrl + Mayús + R`.
+
+- Una tecla sola solo puede ser F1–F24, Pausa, Bloq Despl o Insert. Las letras y los números deben ir con Ctrl, Alt o Windows, para no confundirse con lo que escribes.
+- La de empezar y la de terminar pueden ser la misma: así una misma tecla empieza y termina la grabación.
+- El atajo de empezar se puede quitar con **Quitar**.
+- Al grabar con el atajo, la rutina se llama «Rutina N» y usa la pantalla elegida la última vez. Puedes renombrarla después.
+
+La cuenta atrás y los avisos sonoros también se cambian en **Ajustes**.
+
+### Grabar juegos (tiempo exacto)
+
+En la ventana de grabar, en «Qué vas a grabar», elige **Juegos (tiempo exacto)**. En este modo:
+
+- Se guarda **cuánto tiempo mantienes cada tecla y cada botón** del ratón. Mantener W 4 segundos se repite como 4 segundos de W, aunque a la vez pulses Espacio o A.
+- Se guarda el **movimiento de la cámara**, es decir, lo que mueves el ratón aunque el juego esconda o bloquee el cursor. En Windows se lee directamente del ratón (Raw Input) y se reproduce igual, con su misma velocidad.
+- Todo se repite **en el mismo instante en que ocurrió**, con precisión de milisegundos.
+
+En el rollo, cada tecla mantenida es una barra tan larga como el tiempo que estuvo pulsada. Lo que ocurre a la vez se dibuja en pistas paralelas. En la lista verás pasos como «Mantener W · mantenida 4,00 s» y «Soltar W».
+
+Para que salga igual:
+
+- Empieza la grabación y la reproducción **desde el mismo sitio y con la cámara mirando al mismo lado**.
+- No cambies la sensibilidad del ratón en el juego entre grabar y reproducir.
+- Si el juego se ejecuta como administrador, Rutinas también tiene que hacerlo; si no, Windows no deja grabar ni enviar teclas a ese juego.
+- Algunos juegos online con sistemas antitrampas bloquean o castigan las pulsaciones simuladas. Usar macros puede ir contra sus normas: revísalas antes.
 
 ### Recortar el inicio o el final
 

@@ -8,8 +8,9 @@ import time
 from django.db import close_old_connections, connection
 from django.utils import timezone
 
-from engine.compiler import compile_events, routine_duration, step_duration
-from engine.platform_utils import platform_key, system_info
+from engine.compiler import compile_events, compile_game_events, routine_duration, step_duration
+from engine.hotkeys import GlobalHotkeyListener, HotkeyError, parse_hotkey
+from engine.platform_utils import engine_error, platform_key, system_info
 from engine.player import Player, normalize_options
 from engine.recorder import Recorder
 from engine.screens import get_monitors
@@ -49,6 +50,7 @@ class Runtime:
         self.record_name = ""
         self.record_screens: list[dict] = []
         self.record_monitor: int | None = None
+        self.record_mode = "normal"
         self.sounds = True
         self.routine_id: int | None = None
         self.routine_name = ""
@@ -80,8 +82,51 @@ class Runtime:
             self.last_result = result
 
     @staticmethod
-    def _key(name: str) -> dict:
-        return {"name": name}
+    def _key(spec: str, fallback: str | None = None):
+        try:
+            return parse_hotkey(spec)
+        except HotkeyError:
+            return parse_hotkey(fallback) if fallback else None
+
+    # -- atajo global para empezar a grabar -------------------------------
+    def start_hotkeys(self):
+        """Activa el atajo global para empezar a grabar (si el motor funciona)."""
+        if engine_error():
+            return
+        _db_thread(self.reload_hotkeys)()
+        try:
+            self._global = GlobalHotkeyListener(self._on_global_key)
+            self._global.start()
+        except Exception as exc:  # pragma: no cover
+            log.warning("No se pudo activar el atajo para grabar: %s", exc)
+
+    def reload_hotkeys(self):
+        from .models import AppSettings
+
+        s = AppSettings.load()
+        self.start_hotkey = self._key(s.start_record_key) if s.start_record_key else None
+        self.ignore_hotkeys = [h for h in (self.start_hotkey, self._key(s.abort_play_key)) if h]
+
+    def pause_hotkeys(self, seconds: float):
+        """Silencia el atajo global un rato (mientras se elige una tecla nueva en Ajustes)."""
+        self._hotkeys_paused_until = time.time() + max(0.0, min(float(seconds), 120.0))
+
+    def _on_global_key(self, kd, tracker):
+        hk = getattr(self, "start_hotkey", None)
+        if time.time() < getattr(self, "_hotkeys_paused_until", 0):
+            return
+        if hk is None or self.state != "idle" or not tracker.matches(kd, hk):
+            return
+        threading.Thread(target=_db_thread(self._start_from_hotkey), daemon=True).start()
+
+    def _start_from_hotkey(self):
+        from .models import AppSettings, Routine
+
+        s = AppSettings.load()
+        try:
+            self.start_recording(f"Rutina {Routine.objects.count() + 1}", None, s.record_monitor, s.record_mode)
+        except Exception as exc:
+            log.info("No se pudo empezar a grabar con el atajo: %s", exc)
 
     def status(self) -> dict:
         with self._lock:
@@ -97,6 +142,7 @@ class Runtime:
                     "events": self.recorder.count if self.recorder else 0,
                     "elapsed": round(self.recorder.elapsed(), 1) if self.recorder else 0,
                     "monitor": self.record_monitor,
+                    "mode": getattr(self, "record_mode", "normal"),
                 }
             elif self.mode == "play":
                 data["play"] = {
@@ -115,7 +161,8 @@ class Runtime:
         return not self._cancel.wait(seconds)
 
     # -- grabación --------------------------------------------------------
-    def start_recording(self, name: str, countdown: int | None = None, monitor: int | None = None):
+    def start_recording(self, name: str, countdown: int | None = None, monitor: int | None = None,
+                        mode: str = "normal"):
         from .models import AppSettings
 
         self._ensure_ready()
@@ -129,16 +176,17 @@ class Runtime:
             self.record_name = (name or "").strip()[:120] or "Rutina sin nombre"
             self._cancel.clear()
             self.countdown_until = time.time() + seconds
-        stop_key = self._key(settings.stop_record_key)
+        stop_key = self._key(settings.stop_record_key, "f9")
         self.sounds = settings.sounds
         self.record_monitor = monitor
+        self.record_mode = "game" if mode == "game" else "normal"
         threading.Thread(target=self._record_thread, args=(seconds, stop_key), daemon=True).start()
 
     def _sound(self, name: str):
         if getattr(self, "sounds", True):
             sounds.play(name)
 
-    def _record_thread(self, seconds: int, stop_key: dict):
+    def _record_thread(self, seconds: int, stop_key):
         if not self._countdown(seconds):
             self._finish({"kind": "record", "status": "cancelled", "message": "Grabación cancelada."})
             return
@@ -151,7 +199,8 @@ class Runtime:
                 area = (m["x"], m["y"], m["width"], m["height"])
             else:
                 self.record_monitor = None
-            rec = Recorder(stop_key, on_stop_hotkey=lambda: self.stop_recording(via="hotkey"), area=area)
+            rec = Recorder(stop_key, on_stop_hotkey=lambda: self.stop_recording(via="hotkey"), area=area, game=self.record_mode == "game",
+                           ignore=[h for h in getattr(self, "ignore_hotkeys", []) if h != stop_key])
             with self._lock:
                 if self._cancel.is_set():
                     raise RuntimeError("cancelled")
@@ -199,13 +248,16 @@ class Runtime:
         from .models import Routine
 
         try:
-            steps = compile_events(events, self.record_screens)
+            if self.record_mode == "game":
+                steps = compile_game_events(events)
+            else:
+                steps = compile_events(events, self.record_screens)
             if not steps:
                 self._finish({"kind": "record", "status": "empty",
                               "message": "No se grabó ninguna acción. Prueba otra vez y haz algo antes de pulsar la tecla de parada."})
                 return
             options = {}
-            if self.record_monitor is not None:
+            if self.record_monitor is not None and self.record_mode != "game":
                 # Grabada en un solo monitor: por defecto se reproduce solo en él.
                 options = {"monitor": self.record_monitor, "only": True}
             routine = Routine.objects.create(
@@ -247,7 +299,7 @@ class Runtime:
         threading.Thread(
             target=_db_thread(self._play_thread),
             args=(routine.id, list(routine.steps), list(routine.screens), opts, seconds,
-                  self._key(settings.abort_play_key)),
+                  self._key(settings.abort_play_key, "f10")),
             daemon=True,
         ).start()
 

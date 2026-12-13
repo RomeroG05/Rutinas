@@ -1,7 +1,6 @@
 import { Infinity as InfinityIcon, Info } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { seconds } from "../format";
-import { keyLabel } from "../steps";
 import type { Monitor, PlayOptions } from "../types";
 
 const SPEEDS = [0.5, 1, 1.5, 2, 3];
@@ -63,7 +62,7 @@ export function PlayOptionsPanel({
     }
   };
 
-  const key = keyLabel({ name: abortKey });
+  const key = abortKey;
   const totalTime =
     options.repeat === 0 ? null : perIteration * options.repeat + options.pause_between * Math.max(options.repeat - 1, 0);
   const coordHelp = COORDS.find((c) => c.value === options.coords)?.help;

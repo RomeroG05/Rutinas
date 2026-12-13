@@ -8,7 +8,8 @@ import threading
 import time
 from typing import Callable
 
-from .keys import key_to_dict, same_key
+from .hotkeys import ComboTracker, Hotkey
+from .keys import key_to_dict
 
 log = logging.getLogger("engine")
 
@@ -34,8 +35,9 @@ class Recorder:
     (iría a una ventana de otro monitor) hasta volver a hacer clic dentro.
     """
 
-    def __init__(self, stop_key: dict, on_stop_hotkey: Callable[[], None],
-                 area: tuple[int, int, int, int] | None = None):
+    def __init__(self, stop_key: Hotkey, on_stop_hotkey: Callable[[], None],
+                 area: tuple[int, int, int, int] | None = None, ignore: list[Hotkey] | None = None,
+                 game: bool = False):
         self.stop_key = stop_key
         self.on_stop_hotkey = on_stop_hotkey
         self.area = area
@@ -50,6 +52,14 @@ class Recorder:
         self._stopping = False
         self._last_move = (0.0, -9999, -9999)
         self._stop_key_down = False
+        self._combo = ComboTracker()
+        self.ignore = ignore or []  # otros atajos de la app: no se graban
+        # Modo juego: movimiento relativo del ratón (cámara) en lugar de posiciones.
+        self.game = game
+        self._raw = None
+        self._last_abs: tuple[int, int] | None = None
+        if game:
+            self.area = None  # la cámara no depende de la pantalla
 
     @property
     def count(self) -> int:
@@ -72,8 +82,21 @@ class Recorder:
         return ax <= x < ax + aw and ay <= y < ay + ah
 
     # -- callbacks --------------------------------------------------------
+    def _on_raw(self, dx: int, dy: int):
+        self._add({"k": "rel", "dx": int(dx), "dy": int(dy)})
+
     def _on_move(self, x, y, *args):
-        if _injected(args) or not self._inside(x, y):
+        if _injected(args):
+            return
+        if self.game:
+            if self._raw is None:  # sin Raw Input: relativo a partir de las posiciones
+                if self._last_abs is not None:
+                    dx, dy = int(x) - self._last_abs[0], int(y) - self._last_abs[1]
+                    if dx or dy:
+                        self._on_raw(dx, dy)
+                self._last_abs = (int(x), int(y))
+            return
+        if not self._inside(x, y):
             return
         now = time.perf_counter()
         lt, lx, ly = self._last_move
@@ -110,13 +133,14 @@ class Recorder:
         kd = key_to_dict(key)
         if kd is None:
             return
-        if same_key(kd, self.stop_key):
+        self._combo.press(kd)
+        if self._combo.matches(kd, self.stop_key):
             self._stop_key_down = True
             if not self._stopping:
                 self._stopping = True
                 threading.Thread(target=self.on_stop_hotkey, daemon=True).start()
             return
-        if self._focus_outside:
+        if self._focus_outside or any(self._combo.matches(kd, h) for h in self.ignore):
             return
         self._recorded_keys.add(_key_id(kd))
         self._add({"k": "kdown", "key": kd})
@@ -125,7 +149,8 @@ class Recorder:
         if _injected(args):
             return
         kd = key_to_dict(key)
-        if kd is None or same_key(kd, self.stop_key):
+        self._combo.release(kd)
+        if kd is None or self.stop_key.main_matches(kd):
             return
         if self.area is not None:
             kid = _key_id(kd)
@@ -144,10 +169,18 @@ class Recorder:
         self._keyboard = keyboard.Listener(on_press=self._on_press, on_release=self._on_release)
         self._mouse.start()
         self._keyboard.start()
-        log.info("Grabación iniciada")
+        if self.game:
+            from .gameinput import RawMouseCapture
+
+            raw = RawMouseCapture(self._on_raw)
+            if raw.start():
+                self._raw = raw
+        log.info("Grabación iniciada%s", " (modo juego, Raw Input)" if self._raw else " (modo juego)" if self.game else "")
 
     def stop(self, trim_ui_click: bool = False) -> list[dict]:
         self._stopping = True
+        if self._raw is not None:
+            self._raw.stop()
         for listener in (self._mouse, self._keyboard):
             try:
                 if listener is not None:
@@ -168,9 +201,9 @@ def trim_trailing_click(events: list[dict]) -> list[dict]:
         if events[i]["k"] == "down":
             j = i
             # También los movimientos que llevaron el ratón hasta ese botón.
-            while j > 0 and events[j - 1]["k"] == "move":
+            while j > 0 and events[j - 1]["k"] in ("move", "rel"):
                 j -= 1
             return events[:j]
-        if events[i]["k"] not in ("up", "move"):
+        if events[i]["k"] not in ("up", "move", "rel"):
             break
     return events

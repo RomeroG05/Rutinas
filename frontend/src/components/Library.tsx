@@ -3,7 +3,6 @@ import { useRef } from "react";
 import { api } from "../api";
 import { ago, plural, seconds } from "../format";
 import { go } from "../hooks";
-import { keyLabel } from "../steps";
 import type { EngineStatus, RoutineSummary, SystemInfo } from "../types";
 import { RollView } from "./RollView";
 
@@ -54,7 +53,17 @@ function RollCard({
   );
 }
 
-function EmptyShelf({ onRecord, canRecord, stopKey }: { onRecord: () => void; canRecord: boolean; stopKey: string }) {
+function EmptyShelf({
+  onRecord,
+  canRecord,
+  stopKey,
+  startKey,
+}: {
+  onRecord: () => void;
+  canRecord: boolean;
+  stopKey: string;
+  startKey: string;
+}) {
   return (
     <section className="empty">
       <div>
@@ -73,7 +82,15 @@ function EmptyShelf({ onRecord, canRecord, stopKey }: { onRecord: () => void; ca
           <span className="hole">1</span>
           <div>
             <strong>Pulsa «Grabar nueva rutina»</strong>
-            <span>Ponle un nombre y ve a la ventana donde quieras empezar.</span>
+            <span>
+              Ponle un nombre y ve a la ventana donde quieras empezar.
+              {startKey && (
+                <>
+                  {" "}
+                  O pulsa <kbd>{startKey}</kbd> desde cualquier programa.
+                </>
+              )}
+            </span>
           </div>
         </li>
         <li>
@@ -87,7 +104,7 @@ function EmptyShelf({ onRecord, canRecord, stopKey }: { onRecord: () => void; ca
           <span className="hole">3</span>
           <div>
             <strong>
-              Pulsa <kbd>{keyLabel({ name: stopKey })}</kbd> para terminar
+              Pulsa <kbd>{stopKey}</kbd> para terminar
             </strong>
             <span>Después podrás revisar cada paso, cambiar tiempos y elegir cuántas veces se repite.</span>
           </div>
@@ -182,7 +199,9 @@ export function Library({
       </div>
 
       {routines.length === 0 ? (
-        <EmptyShelf onRecord={onRecord} canRecord={canRecord} stopKey={system?.settings.stop_record_key ?? "f9"} />
+        <EmptyShelf onRecord={onRecord} canRecord={canRecord} stopKey={system?.settings.labels.stop_record_key ?? "F9"}
+          startKey={system?.settings.labels.start_record_key ?? ""}
+        />
       ) : (
         <>
           <div className="shelf" role="list" aria-label="Rutinas guardadas">

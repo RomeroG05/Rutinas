@@ -245,6 +245,26 @@ export function StepEditor({ step, onChange }: { step: Step; onChange: (s: Step)
           </div>
         </div>
       );
+    case "key_down":
+    case "mouse_down":
+    case "key_up":
+    case "mouse_up":
+    case "wheel":
+    case "look":
+      return (
+        <div className="step-edit">
+          <div className="row">{delay}</div>
+          <span className="hint">
+            {step.type === "key_down" || step.type === "mouse_down"
+              ? "Para mantenerla más o menos tiempo, cambia la espera del paso «Soltar» que le corresponde."
+              : step.type === "key_up" || step.type === "mouse_up"
+                ? "La espera de este paso es cuánto se mantiene pulsada desde el paso anterior."
+                : step.type === "look"
+                  ? "El movimiento de cámara se reproduce tal cual, con su misma velocidad."
+                  : "Se reproduce en el momento exacto en que se grabó."}
+          </span>
+        </div>
+      );
     default:
       return (
         <div className="step-edit">

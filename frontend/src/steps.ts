@@ -7,6 +7,9 @@ import {
   MousePointerClick,
   Command,
   ArrowDownUp,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Move,
   Timer,
   Type,
   type LucideIcon,
@@ -54,7 +57,47 @@ export const STEP_META: Record<StepType, { icon: LucideIcon; lane: 0 | 1 | 2; na
   wait: { icon: Timer, lane: 2, name: "Esperar" },
   open_url: { icon: Globe, lane: 2, name: "Abrir página web" },
   launch: { icon: AppWindow, lane: 2, name: "Abrir programa" },
+  key_down: { icon: ArrowDownToLine, lane: 1, name: "Mantener tecla" },
+  key_up: { icon: ArrowUpFromLine, lane: 1, name: "Soltar tecla" },
+  mouse_down: { icon: ArrowDownToLine, lane: 0, name: "Mantener botón" },
+  mouse_up: { icon: ArrowUpFromLine, lane: 0, name: "Soltar botón" },
+  wheel: { icon: ArrowDownUp, lane: 0, name: "Rueda del ratón" },
+  look: { icon: Move, lane: 0, name: "Mover la cámara" },
 };
+
+/** Pasos que se muestran juntos bajo «Mostrar movimientos». */
+export const isMotion = (s: Step) => s.type === "move" || s.type === "look";
+
+/**
+ * Duración de cada pulsación mantenida (modo juego): id del paso de pulsar → segundos
+ * hasta el paso de soltar correspondiente.
+ */
+export function holdDurations(steps: Step[], speed = 1): Map<string, number> {
+  const out = new Map<string, number>();
+  const open = new Map<string, { id: string; t: number }>();
+  let t = 0;
+  const kid = (s: Step) =>
+    s.type === "key_down" || s.type === "key_up"
+      ? `k:${s.key.name ?? (s.key.char ? s.key.char.toLowerCase() : `vk${s.key.vk}`)}`
+      : s.type === "mouse_down" || s.type === "mouse_up"
+        ? `b:${s.button}`
+        : "";
+  for (const s of steps) {
+    t += (s.delay || 0) / speed;
+    if (s.type === "key_down" || s.type === "mouse_down") open.set(kid(s), { id: s.id, t });
+    if (s.type === "key_up" || s.type === "mouse_up") {
+      const o = open.get(kid(s));
+      if (o) {
+        out.set(o.id, t - o.t);
+        out.set(s.id, t - o.t);
+        open.delete(kid(s));
+      }
+    }
+    if (s.type === "look") t += pathTime(s.path) / speed;
+    else t += stepDuration(s, speed) - (s.delay || 0) / speed;
+  }
+  return out;
+}
 
 export const LANES = ["Ratón", "Teclado", "Sistema"];
 
@@ -70,6 +113,14 @@ export function stepTitle(s: Step): string {
       return s.keys.map(keyLabel).join(" + ") + (s.times > 1 ? ` ×${s.times}` : "");
     case "wait":
       return `Esperar ${seconds(s.seconds)}`;
+    case "key_down":
+      return `Mantener ${keyLabel(s.key)}`;
+    case "key_up":
+      return `Soltar ${keyLabel(s.key)}`;
+    case "mouse_down":
+      return `Mantener botón ${BUTTON_LABEL[s.button]}`;
+    case "mouse_up":
+      return `Soltar botón ${BUTTON_LABEL[s.button]}`;
     default:
       return STEP_META[s.type].name;
   }
@@ -100,6 +151,20 @@ export function stepDetail(s: Step): string {
       return s.url;
     case "launch":
       return s.command;
+    case "key_down":
+    case "mouse_down":
+      return "Se mantiene pulsada";
+    case "key_up":
+    case "mouse_up":
+      return "";
+    case "wheel":
+      return `${Math.abs(s.dy || s.dx)} ${Math.abs(s.dy || s.dx) === 1 ? "paso" : "pasos"} ${s.dy < 0 ? "hacia abajo" : s.dy > 0 ? "hacia arriba" : "de lado"}`;
+    case "look": {
+      const dx = s.path.reduce((a, p) => a + p.dx, 0);
+      const dy = s.path.reduce((a, p) => a + p.dy, 0);
+      const dir = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? "derecha" : "izquierda") : dy >= 0 ? "abajo" : "arriba";
+      return `Hacia la ${dir} · ${seconds(pathTime(s.path))}`.replace("la abajo", "abajo").replace("la arriba", "arriba");
+    }
   }
 }
 
@@ -111,6 +176,7 @@ export function stepDuration(s: Step, speed = 1): number {
   switch (s.type) {
     case "move":
     case "drag":
+    case "look":
       d += pathTime(s.path) / speed;
       break;
     case "click":

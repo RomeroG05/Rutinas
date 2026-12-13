@@ -4,7 +4,7 @@ from __future__ import annotations
 from engine.compiler import new_id, text_from_chars
 from engine.player import normalize_options
 
-MAX_STEPS = 5000
+MAX_STEPS = 20000
 
 
 class ValidationError(ValueError):
@@ -107,6 +107,20 @@ def clean_step(s) -> dict:
             raise ValidationError("El atajo no tiene teclas.")
         out["keys"] = [_key(k) for k in keys[:6]]
         out["times"] = _int(s.get("times"), 1, 500, 1)
+    elif t in ("key_down", "key_up"):
+        out["key"] = _key(s.get("key"))
+    elif t in ("mouse_down", "mouse_up"):
+        out["button"] = s.get("button") if s.get("button") in BUTTONS else "left"
+    elif t == "wheel":
+        out["dx"] = _int(s.get("dx"), -500, 500)
+        out["dy"] = _int(s.get("dy"), -500, 500)
+    elif t == "look":
+        path = s.get("path")
+        if not isinstance(path, list) or not path:
+            raise ValidationError("Movimiento de cámara vacío.")
+        out["path"] = [{"dx": _int(p.get("dx"), -100000, 100000), "dy": _int(p.get("dy"), -100000, 100000),
+                        "dt": round(_num(p.get("dt"), 0, 600), 4)}
+                       for p in path[:200000] if isinstance(p, dict)]
     elif t == "wait":
         out["seconds"] = round(_num(s.get("seconds"), 0, 86400, 1), 3)
     elif t == "open_url":

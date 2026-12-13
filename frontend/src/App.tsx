@@ -11,7 +11,7 @@ import { PlayBar } from "./components/PlayBar";
 import { Toasts } from "./components/Toasts";
 import { Notices } from "./components/Notices";
 import { go, useEngineStatus, useRoute, useToasts } from "./hooks";
-import type { RoutineSummary, SystemInfo } from "./types";
+import type { RoutineSummary, SystemInfo, AppSettings } from "./types";
 
 export default function App() {
   const route = useRoute();
@@ -66,11 +66,20 @@ export default function App() {
 
   const busy = !!status && status.mode !== null;
   const engineReady = !!system?.engine_ready;
-  const keys = system?.settings ?? { stop_record_key: "f9", abort_play_key: "f10", countdown: 3, sounds: true, hotkey_choices: [] };
+  const keys: AppSettings = system?.settings ?? {
+    start_record_key: "f8",
+    stop_record_key: "f9",
+    abort_play_key: "f10",
+    countdown: 3,
+    sounds: true,
+    record_monitor: null,
+    record_mode: "normal",
+    labels: { start_record_key: "F8", stop_record_key: "F9", abort_play_key: "F10" },
+  };
 
-  const startRecording = async (name: string, monitor: number | null) => {
+  const startRecording = async (name: string, monitor: number | null, mode: "normal" | "game") => {
     try {
-      setStatus(await api.startRecording(name, monitor));
+      setStatus(await api.startRecording(name, monitor, mode));
       setRecordOpen(false);
     } catch (e) {
       push((e as Error).message, "error");
@@ -111,8 +120,9 @@ export default function App() {
         onRecord={() => setRecordOpen(true)}
         recordHint={!engineReady ? "El motor no está disponible en esta sesión" : busy ? "Espera a que termine la acción en curso" : ""}
         onQuit={quit}
+        startKey={keys.labels.start_record_key}
       />
-      {status?.mode === "play" && <PlayBar status={status} stopKey={keys.abort_play_key} onStop={() => api.stopPlayback().then(refresh)} />}
+      {status?.mode === "play" && <PlayBar status={status} stopKey={keys.labels.abort_play_key} onStop={() => api.stopPlayback().then(refresh)} />}
       <main className="main" id="contenido">
         <Notices system={system} offline={offline} />
         {route.page === "library" && (
@@ -145,7 +155,7 @@ export default function App() {
       {status?.mode === "record" && (
         <RecordOverlay
           status={status}
-          stopKey={keys.stop_record_key}
+          stopKey={keys.labels.stop_record_key}
           onStop={() => api.stopRecording().then(refresh)}
           onCancel={() => api.cancelRecording().then(refresh)}
         />

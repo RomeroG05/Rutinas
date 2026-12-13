@@ -13,7 +13,9 @@ from engine.platform_utils import platform_key, system_info
 from engine.screens import get_monitors
 from rutinas_project.version import __version__
 
-from .models import HOTKEY_CHOICES, AppSettings, Routine, RunLog
+from engine.hotkeys import HotkeyError, parse_hotkey
+
+from .models import AppSettings, Routine, RunLog
 from .runtime import EngineBusy, EngineUnavailable, runtime
 from .validation import ValidationError, clean_options, clean_steps
 
@@ -83,21 +85,33 @@ def app_settings(request):
     obj = AppSettings.load()
     if request.method == "PUT":
         data = _body(request)
-        stop_key = data.get("stop_record_key", obj.stop_record_key)
-        abort_key = data.get("abort_play_key", obj.abort_play_key)
-        if stop_key not in HOTKEY_CHOICES or abort_key not in HOTKEY_CHOICES:
-            raise ValidationError("Tecla no válida.")
-        if stop_key == abort_key:
-            raise ValidationError("Usa teclas distintas para terminar la grabación y para detener la reproducción.")
+
+        def hotkey(field, label, allow_empty=False):
+            raw = data.get(field, getattr(obj, field))
+            if allow_empty and not raw:
+                return None, ""
+            try:
+                hk = parse_hotkey(raw)
+            except HotkeyError as exc:
+                raise ValidationError(f"{label}: {exc}")
+            return hk, hk.spec
+
+        start_hk, start = hotkey("start_record_key", "Empezar a grabar", allow_empty=True)
+        stop_hk, stop = hotkey("stop_record_key", "Terminar la grabación")
+        abort_hk, abort = hotkey("abort_play_key", "Detener la reproducción")
+        if abort_hk in (start_hk, stop_hk):
+            raise ValidationError("La tecla para detener la reproducción debe ser distinta de las de grabar.")
         try:
             countdown = int(data.get("countdown", obj.countdown))
         except (TypeError, ValueError):
             raise ValidationError("La cuenta atrás debe ser un número.")
-        obj.stop_record_key = stop_key
-        obj.abort_play_key = abort_key
+        obj.start_record_key = start
+        obj.stop_record_key = stop
+        obj.abort_play_key = abort
         obj.countdown = max(0, min(countdown, 30))
         obj.sounds = bool(data.get("sounds", obj.sounds))
         obj.save()
+        runtime.reload_hotkeys()
     return JsonResponse(obj.as_dict())
 
 
@@ -213,7 +227,12 @@ def record_start(request):
         monitor = None if monitor in (None, "", "all") else int(monitor)
     except (TypeError, ValueError):
         raise ValidationError("Monitor no válido.")
-    runtime.start_recording(str(data.get("name", "")), data.get("countdown"), monitor)
+    mode = "game" if data.get("mode") == "game" else "normal"
+    runtime.start_recording(str(data.get("name", "")), data.get("countdown"), monitor, mode)
+    s = AppSettings.load()
+    if (s.record_monitor, s.record_mode) != (monitor, mode):  # el atajo usará la misma elección
+        s.record_monitor, s.record_mode = monitor, mode
+        s.save(update_fields=["record_monitor", "record_mode"])
     return JsonResponse(runtime.status())
 
 
@@ -249,6 +268,18 @@ def play(request, pk: int):
 def play_stop(request):
     runtime.stop_playback()
     return JsonResponse(runtime.status())
+
+
+@api
+@require_http_methods(["POST"])
+def hotkeys_pause(request):
+    """Pausa (seconds > 0) o reanuda (0) el atajo global para empezar a grabar."""
+    try:
+        seconds = float(_body(request).get("seconds", 0))
+    except (TypeError, ValueError):
+        raise ValidationError("Tiempo no válido.")
+    runtime.pause_hotkeys(seconds)
+    return JsonResponse({"ok": True})
 
 
 @api

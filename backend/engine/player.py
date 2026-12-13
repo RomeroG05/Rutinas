@@ -10,13 +10,17 @@ import time
 import webbrowser
 from typing import Callable
 
-from .keys import dict_to_key, same_key, key_to_dict
+from .hotkeys import ComboTracker, Hotkey
+from .gameinput import GameOutput, precise_timer
+from .keys import dict_to_key, key_id, key_to_dict
 from .platform_utils import IS_WINDOWS
 from .screens import PointMapper, get_monitors
 
 log = logging.getLogger("engine")
 
 MAX_DELAY = 600.0  # s, tope de seguridad para una espera grabada
+# Pasos del modo juego: se ejecutan con horario absoluto para no acumular desfase.
+GAME_STEPS = ("key_down", "key_up", "mouse_down", "mouse_up", "wheel", "look")
 
 
 class Aborted(Exception):
@@ -65,7 +69,7 @@ def normalize_options(raw: dict | None) -> dict:
 
 
 class Player:
-    def __init__(self, steps: list[dict], screens: list[dict], options: dict, abort_key: dict,
+    def __init__(self, steps: list[dict], screens: list[dict], options: dict, abort_key: Hotkey | None,
                  on_progress: Callable[[dict], None]):
         self.steps = steps
         self.screens = screens
@@ -94,20 +98,42 @@ class Player:
         if self._abort.wait(min(seconds, MAX_DELAY)):
             raise Aborted()
 
+    def _wait_until(self, deadline: float):
+        """Espera hasta un instante exacto (precisión de ~1 ms)."""
+        while True:
+            rem = deadline - time.perf_counter()
+            if rem <= 0:
+                if self._abort.is_set():
+                    raise Aborted()
+                return
+            if rem > 0.002:
+                if self._abort.wait(min(rem - 0.0015, MAX_DELAY)):
+                    raise Aborted()
+            else:
+                time.sleep(0)  # último tramo: espera activa
+
     def _scaled(self, seconds) -> float:
         return float(seconds or 0) / self.opt["speed"]
 
     def _start_abort_listener(self):
         from pynput import keyboard
 
+        combo = ComboTracker()
+
         def on_press(key, *args):
             if args and args[-1] is True:  # tecla inyectada por nosotros
                 return
             kd = key_to_dict(key)
-            if kd and same_key(kd, self.abort_key):
+            combo.press(kd)
+            if combo.matches(kd, self.abort_key):
                 self._abort.set()
 
-        self._listener = keyboard.Listener(on_press=on_press)
+        def on_release(key, *args):
+            if args and args[-1] is True:
+                return
+            combo.release(key_to_dict(key))
+
+        self._listener = keyboard.Listener(on_press=on_press, on_release=on_release)
         self._listener.start()
 
     def _release_all(self):
@@ -123,6 +149,16 @@ class Player:
             except Exception:
                 pass
         self._pressed_buttons.clear()
+        self._release_game_keys()
+
+    def _release_game_keys(self):
+        for kd, k in list(getattr(self, "_game_keys", {}).values()):
+            try:
+                self.out.key(kd, False, k)
+            except Exception:
+                pass
+        if hasattr(self, "_game_keys"):
+            self._game_keys.clear()
 
     # -- ejecución --------------------------------------------------------
     def run(self) -> tuple[str, str | None]:
@@ -132,6 +168,8 @@ class Player:
         self.kb = keyboard.Controller()
         self.mouse = mouse.Controller()
         self.Button = mouse.Button
+        self.out = GameOutput(self.kb)
+        self._game_keys: dict[str, tuple] = {}
         current = get_monitors()
         self.only = self.opt["only"] and isinstance(self.opt["monitor"], int) and self.opt["monitor"] < len(current)
         # «Solo esta pantalla»: cada paso va a su monitor equivalente y se omiten los que
@@ -146,6 +184,7 @@ class Player:
 
         repeat = self.opt["repeat"]
         total = len(self.steps)
+        timer = precise_timer().__enter__()
         try:
             iteration = 0
             while repeat == 0 or iteration < repeat:
@@ -154,12 +193,22 @@ class Player:
                     self.on_progress({"iteration": iteration, "step_index": -1, "phase": "pause"})
                     self._wait(self.opt["pause_between"])
                 self._focus_outside = False
+                clock = time.perf_counter()  # momento en que «debería» ir la rutina
                 for i, step in enumerate(self.steps):
                     self.on_progress({"iteration": iteration, "step_index": i, "step_total": total,
                                       "step_id": step.get("id"), "phase": "step"})
-                    self._wait(self._scaled(step.get("delay", 0)))
+                    start = clock + min(self._scaled(step.get("delay", 0)), MAX_DELAY)
+                    self._wait_until(start)
+                    self._step_start = start
                     if self._keep(step):
                         self._exec(step)
+                    if step.get("type") in GAME_STEPS:
+                        # Horario fijo: los pequeños retrasos no se acumulan.
+                        clock = start + self._scaled(sum(float(p.get("dt", 0)) for p in step.get("path") or []))
+                    else:
+                        clock = time.perf_counter()
+                # Al terminar cada vuelta no queda ninguna tecla ni botón pulsado.
+                self._release_all()
                 self.iterations_done = iteration
             return "completed", None
         except Aborted:
@@ -169,6 +218,8 @@ class Player:
             return "error", str(exc)
         finally:
             self._release_all()
+            timer.__exit__(None, None, None)
+            self.out.close()
             if self._listener is not None:
                 try:
                     self._listener.stop()
@@ -196,6 +247,40 @@ class Player:
         if t in ("text", "key", "hotkey"):
             return not self._focus_outside
         return True
+
+    # -- modo juego -----------------------------------------------------------
+    def _do_key_down(self, s):
+        kd = s["key"]
+        k = dict_to_key(kd)
+        self.out.key(kd, True, k)
+        self._game_keys[key_id(kd)] = (kd, k)
+
+    def _do_key_up(self, s):
+        kd = s["key"]
+        self.out.key(kd, False, dict_to_key(kd))
+        self._game_keys.pop(key_id(kd), None)
+
+    def _do_mouse_down(self, s):
+        btn = self._button(s.get("button"))
+        self.mouse.press(btn)
+        self._pressed_buttons.append(btn)
+
+    def _do_mouse_up(self, s):
+        btn = self._button(s.get("button"))
+        self.mouse.release(btn)
+        if btn in self._pressed_buttons:
+            self._pressed_buttons.remove(btn)
+
+    def _do_wheel(self, s):
+        self.mouse.scroll(int(s.get("dx", 0)), int(s.get("dy", 0)))
+
+    def _do_look(self, s):
+        """Mueve la cámara: cada tramo en su momento exacto, en relativo."""
+        t = self._step_start
+        for p in s.get("path") or []:
+            t += self._scaled(p.get("dt", 0))
+            self._wait_until(t)
+            self.out.move_relative(int(p.get("dx", 0)), int(p.get("dy", 0)))
 
     def _button(self, name):
         return getattr(self.Button, name or "left", self.Button.left)

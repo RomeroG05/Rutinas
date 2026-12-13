@@ -1,6 +1,5 @@
 import { Square } from "lucide-react";
 import { useEffect, useState } from "react";
-import { keyLabel } from "../steps";
 import type { EngineStatus } from "../types";
 
 export function PlayBar({ status, stopKey, onStop }: { status: EngineStatus; stopKey: string; onStop: () => void }) {
@@ -21,7 +20,7 @@ export function PlayBar({ status, stopKey, onStop }: { status: EngineStatus; sto
     const within = p.step_offset + (Date.now() / 1000 - p.step_started);
     fraction = Math.min(within / p.iteration_length, 1);
   }
-  const key = keyLabel({ name: stopKey });
+  const key = stopKey;
 
   return (
     <div className="playbar" role="status" aria-live="polite">

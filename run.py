@@ -71,6 +71,11 @@ def main():
     django.setup()
     call_command("migrate", interactive=False, verbosity=0)
 
+    # Atajo global para empezar a grabar desde cualquier programa.
+    from routines.runtime import runtime
+
+    runtime.start_hotkeys()
+
     from waitress import serve
     from rutinas_project.wsgi import application
 

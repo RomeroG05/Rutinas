@@ -2,7 +2,7 @@
 ; Compilar desde la raíz del proyecto, después de PyInstaller:
 ;   ISCC.exe /DAppVersion=1.0.0 packaging\windows\rutinas.iss
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 
 [Setup]

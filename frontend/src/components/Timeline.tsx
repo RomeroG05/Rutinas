@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { clock } from "../format";
-import { LANES, placeSteps, stepDuration, stepTitle } from "../steps";
+import { clock, seconds } from "../format";
+import { LANES, holdDurations, placeSteps, stepDuration, stepTitle } from "../steps";
 import type { EngineStatus, Step } from "../types";
 import type { Trim } from "./TrimBar";
 
@@ -38,8 +38,34 @@ export function Timeline({
   }, []);
 
   const { placed, total } = useMemo(() => placeSteps(steps, speed), [steps, speed]);
+  // Modo juego: cada tecla o botón mantenido se dibuja como una barra de su duración.
+  const holds = useMemo(() => holdDurations(steps, speed), [steps, speed]);
   const span = Math.max(total, 1);
   const scale = Math.max((width - 8) / span, width < 600 ? 16 : 6);
+
+  // Lo que ocurre a la vez (W mantenida mientras saltas o mueves la cámara) va en
+  // pistas paralelas dentro del carril, para que ninguna perforación tape a otra.
+  const lanesLayout = useMemo(() => {
+    const minT = 14 / scale;
+    return [0, 1, 2].map((lane) => {
+      const items = placed
+        .filter((p) => p.lane === lane && !((p.step.type === "key_up" || p.step.type === "mouse_up") && holds.has(p.step.id)))
+        .map((p) => {
+          const held = p.step.type === "key_down" || p.step.type === "mouse_down" ? holds.get(p.step.id) : undefined;
+          const len = held ?? p.length;
+          return { p, held, len, track: 0 };
+        });
+      const ends: number[] = [];
+      for (const it of items) {
+        const start = it.p.start;
+        let k = ends.findIndex((e) => e <= start + 1e-6);
+        if (k === -1) k = ends.length < 3 ? ends.length : ends.length - 1;
+        ends[k] = Math.max(ends[k] ?? 0, start + Math.max(it.len, minT));
+        it.track = k;
+      }
+      return { items, tracks: Math.max(ends.length, 1) };
+    });
+  }, [placed, holds, scale]);
   const inner = span * scale;
   const tickStep = TICKS.find((t) => t * scale >= 72) ?? 3600;
   const ticks = Array.from({ length: Math.floor(span / tickStep) + 1 }, (_, i) => i * tickStep);
@@ -102,14 +128,14 @@ export function Timeline({
             {ticks.map((t) => (
               <i key={t} className="tick-rule" style={{ left: t * scale }} aria-hidden="true" />
             ))}
-            {[0, 1, 2].map((lane) => (
+            {lanesLayout.map(({ items, tracks }, lane) => (
               <div className="lane" key={lane}>
-                {placed
-                  .filter((p) => p.lane === lane)
-                  .map((p) => {
+                {items.map(({ p, held, len, track }) => {
                     const isMove = p.step.type === "move";
-                    const w = Math.max(p.length * scale, isMove ? 6 : 12);
-                    const label = `Paso ${p.index + 1}: ${stepTitle(p.step)}`;
+                    const w = Math.max(len * scale, isMove ? 6 : 12);
+                    const trackH = tracks > 1 ? Math.floor((38 - (tracks - 1) * 3) / tracks) : 0;
+                    const geometry = tracks > 1 ? { top: 4 + track * (trackH + 3), height: trackH } : {};
+                    const label = `Paso ${p.index + 1}: ${stepTitle(p.step)}${held !== undefined ? ` · ${seconds(held, true)}` : ""}`;
                     return (
                       <button
                         key={p.step.id}
@@ -120,7 +146,7 @@ export function Timeline({
                         data-current={p.index === currentIndex}
                         data-done={currentIndex > -1 && p.index < currentIndex}
                         data-trimmed={!!trim && (p.index < trim.start || p.index > trim.end)}
-                        style={{ left: p.start * scale, width: w }}
+                        style={{ left: p.start * scale, width: w, ...geometry }}
                         aria-label={label}
                         tabIndex={isMove ? -1 : 0}
                         onMouseEnter={(e) => {

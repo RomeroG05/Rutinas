@@ -352,7 +352,7 @@ export function RollView({ id, status, system, dataVersion, canPlay, onChanged, 
             onChange={changeOptions}
             monitors={monitors}
             perIteration={total}
-            abortKey={system?.settings.abort_play_key ?? "f10"}
+            abortKey={system?.settings.labels.abort_play_key ?? "F10"}
           />
           <section className="panel" aria-labelledby="where-title">
             <div className="panel-head">

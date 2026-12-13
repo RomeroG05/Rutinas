@@ -17,7 +17,7 @@ from __future__ import annotations
 import math
 import uuid
 
-from .keys import MOD_ORDER, compose, modifier_group
+from .keys import MOD_ORDER, compose, key_id, modifier_group
 from .platform_utils import IS_WINDOWS
 from .screens import encode_point
 
@@ -275,12 +275,100 @@ def compile_events(events: list[dict], monitors: list[dict]) -> list[dict]:
     return b.finish()
 
 
+LOOK_GAP = 0.25     # s sin mover el ratón: empieza otro tramo de cámara
+LOOK_BUCKET = 0.008  # s: las lecturas del ratón se agrupan en tramos de 8 ms (125 por segundo)
+
+
+def compile_game_events(events: list[dict]) -> list[dict]:
+    """Modo juego: cada pulsación y suelta con su momento exacto, y la cámara en relativo.
+
+    Pasos que produce (todos instantáneos salvo «look»):
+      key_down / key_up       {"key": {...}}
+      mouse_down / mouse_up   {"button": "left"}
+      wheel                   {"dx": 0, "dy": -1}
+      look                    {"path": [{"dx", "dy", "dt"}, ...]}  movimiento relativo
+    «delay» es el tiempo desde que terminó el paso anterior.
+    """
+    steps: list[dict] = []
+    prev_end = None
+    look = None
+    look_last = 0.0   # última lectura del ratón
+    bucket_t = 0.0    # inicio del punto actual del recorrido
+    keys_down: set[str] = set()
+    buttons_down: set[str] = set()
+
+    def emit(step, t):
+        nonlocal prev_end
+        if step["type"] != "look":
+            close_look()  # solo una acción real corta el movimiento de cámara
+        step["id"] = new_id()
+        # El primer paso espera lo mismo que tardaste en empezar (como mucho 1 s).
+        wait = t - prev_end if prev_end is not None else min(t, FIRST_DELAY_CAP)
+        step["delay"] = round(max(0.0, wait), 4)
+        steps.append(step)
+        prev_end = t
+        return step
+
+    def close_look():
+        nonlocal look, prev_end
+        if look is not None:
+            prev_end = bucket_t
+            look = None
+
+    for e in events:
+        kind, t = e["k"], float(e["t"])
+        if kind == "rel":
+            dx, dy = int(e["dx"]), int(e["dy"])
+            if not dx and not dy:
+                continue
+            if look is not None and t - look_last > LOOK_GAP:
+                close_look()
+            if look is None:
+                look = emit({"type": "look", "path": []}, t)
+                look["path"].append({"dx": dx, "dy": dy, "dt": 0.0})
+                bucket_t = t
+            elif t - bucket_t < LOOK_BUCKET:
+                look["path"][-1]["dx"] += dx
+                look["path"][-1]["dy"] += dy
+            else:
+                look["path"].append({"dx": dx, "dy": dy, "dt": round(t - bucket_t, 4)})
+                bucket_t = t
+            look_last = t
+            continue
+        if kind == "kdown":
+            kid = key_id(e["key"])
+            if kid in keys_down:
+                continue  # repetición automática de una tecla mantenida
+            keys_down.add(kid)
+            emit({"type": "key_down", "key": _clean_key(e["key"])}, t)
+        elif kind == "kup":
+            kid = key_id(e["key"])
+            if kid not in keys_down:
+                continue  # se pulsó antes de empezar a grabar
+            keys_down.discard(kid)
+            emit({"type": "key_up", "key": _clean_key(e["key"])}, t)
+        elif kind == "down":
+            if e["b"] in buttons_down:
+                continue
+            buttons_down.add(e["b"])
+            emit({"type": "mouse_down", "button": e["b"]}, t)
+        elif kind == "up":
+            if e["b"] not in buttons_down:
+                continue
+            buttons_down.discard(e["b"])
+            emit({"type": "mouse_up", "button": e["b"]}, t)
+        elif kind == "scroll":
+            emit({"type": "wheel", "dx": int(e["dx"]), "dy": int(e["dy"])}, t)
+    close_look()
+    return steps
+
+
 def step_duration(step: dict, speed: float = 1.0) -> float:
     """Duración aproximada de un paso (incluida su espera previa)."""
     speed = speed or 1.0
     d = float(step.get("delay", 0)) / speed
     t = step.get("type")
-    if t in ("move", "drag"):
+    if t in ("move", "drag", "look"):
         d += sum(float(p.get("dt", 0)) for p in step.get("path", [])) / speed
     elif t == "click":
         d += float(step.get("hold", 0.05)) / speed
